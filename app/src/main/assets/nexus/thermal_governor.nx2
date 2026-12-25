@@ -1,0 +1,98 @@
+; Nexus v2.1.1 (NX2) — Android Thermal Governor & Holistic OS Smoothness Scorer
+; Evaluates frame stability, memory pressure, CPU utilization, thermal rise rate,
+; storage headroom, and UI animation latency to guide safe, bug-free optimization.
+
+(fn therm_clamp ((v i64) (lo i64) (hi i64)) i64
+  (ret (if (< v lo) lo (if (> v hi) hi v)))
+)
+
+; Inputs:
+;   frame_score (0..100)
+;   mem_pressure (0..100, lower is better)
+;   cpu_load_pct (0..100)
+;   temp_c_x10 (e.g. 365 = 36.5 C)
+;   prev_temp_c_x10 (previous sample in 0.1 C)
+;   storage_free_pct (0..100)
+;   anim_scale_x100 (e.g. 100 = 1.0x, 50 = 0.5x, 0 = off)
+; out_plan (len >= 6):
+;   [0] overall_os_smoothness (0..100)
+;   [1] thermal_headroom (0..100)
+;   [2] thermal_state (0=Cool, 1=Warm, 2=Hot, 3=Throttling)
+;   [3] storage_health (0..100)
+;   [4] recommended_anim_scale_x100
+;   [5] action_bitmask:
+;       bit 0 (1): Trim background RAM
+;       bit 1 (2): Clean app/temp caches
+;       bit 2 (4): Optimize UI animation scale to 0.5x
+;       bit 3 (8): Thermal cooldown recommended
+;       bit 4 (16): Low storage cleanup recommended
+(fn evaluate_system_health ((frame_score i64) (mem_pressure i64) (cpu_load_pct i64) (temp_c_x10 i64) (prev_temp_c_x10 i64) (storage_free_pct i64) (anim_scale_x100 i64) (out_plan (arr i64))) i64
+  (if (< (len out_plan) 6)
+    (ret 0)
+  )
+  (let fs (therm_clamp frame_score 0 100))
+  (let mp (therm_clamp mem_pressure 0 100))
+  (let cpu (therm_clamp cpu_load_pct 0 100))
+  (let sf (therm_clamp storage_free_pct 0 100))
+
+  ; Thermal rise velocity penalty (predictive throttling guard)
+  (let delta_t (- temp_c_x10 prev_temp_c_x10))
+  (let rise_pen (if (> delta_t 5) (therm_clamp (* (- delta_t 5) 2) 0 15) 0))
+
+  ; Thermal headroom: 30.0 C = 100%, 48.0 C = 0%
+  (let over_cool (if (> temp_c_x10 300) (- temp_c_x10 300) 0))
+  (let base_therm (- 100 (/ (* over_cool 100) 180)))
+  (let therm_headroom (therm_clamp (- base_therm rise_pen) 0 100))
+
+  (let therm_state 0)
+  (if (>= temp_c_x10 430)
+    (set therm_state 3)
+    (if (>= temp_c_x10 395)
+      (set therm_state 2)
+      (if (>= temp_c_x10 360)
+        (set therm_state 1)
+        (set therm_state 0)
+      )
+    )
+  )
+
+  ; Storage health: F2FS / flash GC degrades sharply below 15% free space
+  (let storage_health (if (>= sf 25) 100 (therm_clamp (* sf 4) 0 100)))
+
+  ; Memory & CPU health components
+  (let mem_health (- 100 mp))
+  (let cpu_health (- 100 (/ (* cpu 85) 100)))
+
+  ; Weighted OS Smoothness Score:
+  ;   35% Frame Pacing + 25% Memory Health + 20% Thermal Headroom + 10% CPU + 10% Storage
+  (let weighted_sum (+ (+ (+ (+ (* fs 35) (* mem_health 25)) (* therm_headroom 20)) (* cpu_health 10)) (* storage_health 10)))
+  (let overall (therm_clamp (/ weighted_sum 100) 0 100))
+
+  ; Build safe actionable bitmask
+  (let mask 0)
+  (if (>= mp 55)
+    (set mask (| mask 1))
+  )
+  (if (|| (>= mp 40) (< sf 20))
+    (set mask (| mask 2))
+  )
+  (if (> anim_scale_x100 50)
+    (set mask (| mask 4))
+  )
+  (if (>= therm_state 2)
+    (set mask (| mask 8))
+  )
+  (if (< sf 15)
+    (set mask (| mask 16))
+  )
+
+  (let rec_anim (if (>= therm_state 2) 50 (if (< fs 85) 50 50)))
+
+  (aset out_plan 0 overall)
+  (aset out_plan 1 therm_headroom)
+  (aset out_plan 2 therm_state)
+  (aset out_plan 3 storage_health)
+  (aset out_plan 4 rec_anim)
+  (aset out_plan 5 mask)
+  (ret overall)
+)

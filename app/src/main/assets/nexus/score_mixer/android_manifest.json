@@ -1,0 +1,17 @@
+{
+  "target": "aarch64-linux-android24",
+  "abi": "arm64-v8a",
+  "code_bytes": 88,
+  "arm64_stats": {
+    "stack_bytes": 0,
+    "spill_reads": 0,
+    "spill_writes": 0,
+    "backend": "scalar",
+    "code_bytes": 88
+  },
+  "files": {
+    "machine_code": "kernel_arm64.bin",
+    "jni_bridge": "nexus_jni.c"
+  },
+  "jni_symbol": "Java_com_nexus_androidoptimizer_nexus_NexusNative_nxiScoreMixerRaw"
+}

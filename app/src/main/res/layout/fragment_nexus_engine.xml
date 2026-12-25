@@ -1,0 +1,282 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clipToPadding="false"
+    android:padding="16dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <!-- IN-APP OTA UPDATER CARD -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="14dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="อัปเดตเวอร์ชันใหม่ในแอป (In-App OTA Updater)"
+                android:textColor="@color/nexus_emerald"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvCurrentVersion"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:fontFamily="monospace"
+                android:text="เวอร์ชันปัจจุบัน: v2.2.0 • แหล่งอัปเดต: GitHub Releases (NEXUSTE1/NexusBoost)"
+                android:textColor="@color/nexus_cyan"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/tvUpdateStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_code_box"
+                android:padding="10dp"
+                android:text="กด 'ตรวจสอบเวอร์ชันใหม่' เพื่อเช็กและดาวน์โหลดอัปเดตอัตโนมัติ (ติดตั้งทับเวอร์ชันเดิมได้ทันที ข้อมูลไม่หาย)"
+                android:textColor="@color/nexus_text_primary"
+                android:textSize="12sp" />
+
+            <ProgressBar
+                android:id="@+id/pbUpdateDownload"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="8dp"
+                android:layout_marginTop="10dp"
+                android:max="100"
+                android:progressTint="@color/nexus_emerald"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnCheckUpdate"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_btn_outline"
+                    android:text="ตรวจสอบเวอร์ชันใหม่"
+                    android:textAllCaps="false"
+                    android:textColor="@color/nexus_cyan"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btnInstallUpdate"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_btn_emerald"
+                    android:text="ดาวน์โหลด &amp; อัปเดต"
+                    android:textAllCaps="false"
+                    android:textColor="@color/nexus_on_emerald"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Native Engine Summary Card -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="14dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Nexus v2.2.0 Native Compiler Runtime"
+                android:textColor="@color/nexus_emerald"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvEngineBanner"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:fontFamily="monospace"
+                android:textColor="@color/nexus_cyan"
+                android:textSize="11sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:lineSpacingExtra="3dp"
+                android:text="• NX2 Typed IR + BCE: game_overclock_governor.nx2, frame_analyzer.nx2, memory_pressure.nx2, thermal_governor.nx2\n• NXI ARM64 NEON + JNI: cpu_telemetry_sum.nxi (40 B stackless NEON)\n• Z3 Formal Machine-Code Proof: score_mixer.nxi (ARM64 88 B = PROVED)\n• OS Primitives: 64B Lock-Free SPSC NexusRing + O(1) TZCNT PMM"
+                android:textColor="@color/nexus_text_secondary"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/btnRunBench"
+                android:layout_width="match_parent"
+                android:layout_height="46dp"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_btn_emerald"
+                android:text="รันทดสอบ Native &amp; ยืนยันผลคำนวณ (Self-Test)"
+                android:textAllCaps="false"
+                android:textColor="@color/nexus_on_emerald"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvBenchOutput"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_code_box"
+                android:fontFamily="monospace"
+                android:padding="12dp"
+                android:text="กดปุ่มด้านบนเพื่อทดสอบความเร็วและยืนยันความถูกต้องของ Nexus Native Kernel บนเครื่องนี้"
+                android:textColor="@color/nexus_text_primary"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <!-- Embedded Compiled Nexus Source Inspector -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="โค้ดภาษา Nexus จริงที่คอมไพล์อยู่ใน APK นี้"
+                android:textColor="@color/nexus_text_primary"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/chipSrcOc"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:layout_marginEnd="6dp"
+                        android:background="@drawable/bg_chip"
+                        android:gravity="center"
+                        android:paddingHorizontal="12dp"
+                        android:text="game_overclock_governor.nx2"
+                        android:textColor="@color/nexus_text_primary"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:id="@+id/chipSrcFrame"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:layout_marginEnd="6dp"
+                        android:background="@drawable/bg_chip"
+                        android:gravity="center"
+                        android:paddingHorizontal="12dp"
+                        android:text="frame_analyzer.nx2"
+                        android:textColor="@color/nexus_text_primary"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:id="@+id/chipSrcMem"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:layout_marginEnd="6dp"
+                        android:background="@drawable/bg_chip"
+                        android:gravity="center"
+                        android:paddingHorizontal="12dp"
+                        android:text="memory_pressure.nx2"
+                        android:textColor="@color/nexus_text_primary"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:id="@+id/chipSrcTherm"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:layout_marginEnd="6dp"
+                        android:background="@drawable/bg_chip"
+                        android:gravity="center"
+                        android:paddingHorizontal="12dp"
+                        android:text="thermal_governor.nx2"
+                        android:textColor="@color/nexus_text_primary"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:id="@+id/chipSrcCpu"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:layout_marginEnd="6dp"
+                        android:background="@drawable/bg_chip"
+                        android:gravity="center"
+                        android:paddingHorizontal="12dp"
+                        android:text="cpu_telemetry_sum.nxi"
+                        android:textColor="@color/nexus_text_primary"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:id="@+id/chipSrcMixer"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:layout_marginEnd="6dp"
+                        android:background="@drawable/bg_chip"
+                        android:gravity="center"
+                        android:paddingHorizontal="12dp"
+                        android:text="score_mixer.nxi"
+                        android:textColor="@color/nexus_text_primary"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:id="@+id/chipSrcReport"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:background="@drawable/bg_chip"
+                        android:gravity="center"
+                        android:paddingHorizontal="12dp"
+                        android:text="Z3 Proof Report"
+                        android:textColor="@color/nexus_text_primary"
+                        android:textSize="12sp" />
+                </LinearLayout>
+            </HorizontalScrollView>
+
+            <TextView
+                android:id="@+id/tvSourceCode"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_code_box"
+                android:fontFamily="monospace"
+                android:padding="12dp"
+                android:textColor="@color/nexus_text_primary"
+                android:textIsSelectable="true"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+    </LinearLayout>
+</ScrollView>

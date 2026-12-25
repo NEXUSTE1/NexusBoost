@@ -1,0 +1,19 @@
+# Build outputs & Gradle cache
+.gradle/
+build/
+app/build/
+tests_native/
+*.apk
+
+# Local SDK paths & private release signing keys (NEVER commit keys!)
+local.properties
+keystore/
+*.jks
+*.keystore
+*.p12
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+__pycache__/

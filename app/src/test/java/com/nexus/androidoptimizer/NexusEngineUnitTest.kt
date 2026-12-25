@@ -1,0 +1,188 @@
+package com.nexus.androidoptimizer
+
+import com.nexus.androidoptimizer.nexus.NexusNative
+import com.nexus.androidoptimizer.system.AppUpdater
+import com.nexus.androidoptimizer.system.OverclockTier
+import com.nexus.androidoptimizer.system.PerformanceMode
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class NexusEngineUnitTest {
+
+    @Test
+    fun frameAnalyzerHandlesSmooth60Hz() {
+        val smoothFrames = LongArray(60) { 16_600L }
+        val res = NexusNative.analyzeFrames(smoothFrames, 16_667L)
+        assertEquals(60L, res.validFrames)
+        assertEquals(0L, res.jankCount)
+        assertEquals(0L, res.freezeCount)
+        assertEquals(100, res.smoothnessScore)
+        assertTrue(res.effectiveFps in 59.0f..61.0f)
+    }
+
+    @Test
+    fun frameAnalyzerDetectsJankAndFreezes() {
+        val janky = longArrayOf(16_600, 38_000, 16_700, 45_000, 22_000, 16_600)
+        val res = NexusNative.analyzeFrames(janky, 16_667L)
+        assertEquals(6L, res.validFrames)
+        assertEquals(3L, res.jankCount)
+        assertEquals(2L, res.freezeCount)
+        assertTrue(res.smoothnessScore < 70)
+    }
+
+    @Test
+    fun frameAnalyzerGuardsEmptyAndZeroBudgetSafely() {
+        val empty = NexusNative.analyzeFrames(LongArray(0), 0L)
+        assertEquals(0L, empty.validFrames)
+        assertEquals(100, empty.smoothnessScore)
+    }
+
+    @Test
+    fun memoryPressureClassifiesOptimalVsCritical() {
+        val opt = NexusNative.classifyMemory(
+            totalKb = 8_000_000L,
+            availKb = 5_200_000L,
+            cachedKb = 1_400_000L,
+            swapTotalKb = 2_000_000L,
+            swapFreeKb = 1_900_000L,
+            lowMemThreshKb = 250_000L
+        )
+        assertEquals(0, opt.actionLevel)
+        assertTrue(opt.compositePressure < 40)
+
+        val crit = NexusNative.classifyMemory(
+            totalKb = 8_000_000L,
+            availKb = 350_000L,
+            cachedKb = 200_000L,
+            swapTotalKb = 4_000_000L,
+            swapFreeKb = 200_000L,
+            lowMemThreshKb = 300_000L
+        )
+        assertEquals(3, crit.actionLevel)
+        assertTrue(crit.compositePressure >= 78)
+    }
+
+    @Test
+    fun memoryPressureHandlesZeroTotalRamWithoutDivisionByZero() {
+        val zero = NexusNative.classifyMemory(0L, 0L, 0L, 0L, 0L, 0L)
+        assertEquals(0, zero.compositePressure)
+        assertEquals(0, zero.actionLevel)
+    }
+
+    @Test
+    fun thermalGovernorProducesActionableBitmask() {
+        val hotLowStorage = NexusNative.evaluateHealth(
+            frameScore = 62,
+            memPressure = 72,
+            cpuLoadPct = 85,
+            tempCx10 = 425,
+            prevTempCx10 = 400,
+            storageFreePct = 10,
+            animScaleX100 = 100
+        )
+        assertTrue(hotLowStorage.shouldTrimRam)
+        assertTrue(hotLowStorage.shouldCleanCache)
+        assertTrue(hotLowStorage.shouldTuneAnimation)
+        assertTrue(hotLowStorage.shouldCooldown)
+        assertTrue(hotLowStorage.shouldCleanStorage)
+        assertTrue(hotLowStorage.overallSmoothness < 60)
+
+        val coolHealthy = NexusNative.evaluateHealth(
+            frameScore = 98,
+            memPressure = 22,
+            cpuLoadPct = 15,
+            tempCx10 = 310,
+            prevTempCx10 = 310,
+            storageFreePct = 60,
+            animScaleX100 = 50
+        )
+        assertFalse(coolHealthy.shouldTrimRam)
+        assertFalse(coolHealthy.shouldCooldown)
+        assertFalse(coolHealthy.shouldCleanStorage)
+        assertFalse(coolHealthy.shouldTuneAnimation)
+        assertTrue(coolHealthy.overallSmoothness >= 85)
+    }
+
+    @Test
+    fun gameOverclockGovernorBoostsInGameAndBacksOffWhenHot() {
+        val coolGame = NexusNative.computeGameOverclock(
+            ocLevel = OverclockTier.EXTREME.level,
+            inGame = true,
+            frameScore = 70,
+            memPressure = 65,
+            tempCx10 = 355,
+            batteryPct = 85
+        )
+        assertTrue(coolGame.targetCpuMinPct >= 90)
+        assertEquals(2, coolGame.targetGpuTier)
+        assertEquals(75, coolGame.targetDownscaleX100)
+        assertTrue(coolGame.fixedPerfMode)
+        assertTrue(coolGame.shouldAutoTrimRam)
+        assertFalse(coolGame.thermalGuardActive)
+
+        val overheating = NexusNative.computeGameOverclock(
+            ocLevel = OverclockTier.EXTREME.level,
+            inGame = true,
+            frameScore = 65,
+            memPressure = 70,
+            tempCx10 = 455,
+            batteryPct = 85
+        )
+        assertTrue(overheating.thermalGuardActive)
+        assertEquals(40, overheating.targetCpuMinPct)
+        assertEquals(0, overheating.targetGpuTier)
+        assertFalse(overheating.fixedPerfMode)
+
+        val lowBat = NexusNative.computeGameOverclock(
+            ocLevel = OverclockTier.EXTREME.level,
+            inGame = true,
+            frameScore = 70,
+            memPressure = 40,
+            tempCx10 = 340,
+            batteryPct = 10
+        )
+        assertTrue(lowBat.targetCpuMinPct <= 60)
+        assertFalse(lowBat.fixedPerfMode)
+    }
+
+    @Test
+    fun appUpdaterComparesSemverCorrectly() {
+        assertTrue(AppUpdater.compareVersions("2.3.0", "2.2.0") > 0)
+        assertTrue(AppUpdater.compareVersions("v2.2.1", "2.2.0") > 0)
+        assertEquals(0, AppUpdater.compareVersions("v2.2.0", "2.2.0"))
+        assertTrue(AppUpdater.compareVersions("2.1.1", "2.2.0") < 0)
+    }
+
+    @Test
+    fun nxiKernelsMatchZ3VerifiedReferenceVectors() {
+        assertEquals(360L, NexusNative.nxiSum8(longArrayOf(10, 20, 30, 40, 50, 60, 70, 80)))
+        val (weighted, _) = NexusNative.nxiScoreMix(95, 82, 90, 88)
+        assertEquals(8935L, weighted)
+        val bench = NexusNative.runNativeBenchmark(1000, 500)
+        assertTrue(bench.allPassed)
+        assertTrue(bench.nxiMixerHashPassed)
+    }
+
+    @Test
+    fun ringBufferPushAndDrainNeverThrows() {
+        NexusNative.resetFrameRing()
+        assertFalse(NexusNative.pushFrameDurationUs(-100L))
+        assertFalse(NexusNative.pushFrameDurationUs(0L))
+        for (i in 0 until 45) {
+            assertTrue(NexusNative.pushFrameDurationUs(16_600L))
+        }
+        val stats = NexusNative.drainAndAnalyzeFrames(16_667L)
+        assertEquals(45L, stats.validFrames)
+        assertEquals(100, stats.smoothnessScore)
+        assertEquals(45, NexusNative.snapshotFrames(90).size)
+    }
+
+    @Test
+    fun performanceModeParsesUnknownIdSafely() {
+        assertEquals(PerformanceMode.SMOOTH, PerformanceMode.fromId("unknown"))
+        assertEquals(PerformanceMode.GAME, PerformanceMode.fromId("game"))
+        assertEquals(PerformanceMode.BALANCED, PerformanceMode.fromId("balanced"))
+    }
+}

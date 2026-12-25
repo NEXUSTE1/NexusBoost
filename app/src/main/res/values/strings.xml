@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nexus Boost</string>
+    <string name="nav_dashboard">แดชบอร์ด</string>
+    <string name="nav_apps">เกม OC</string>
+    <string name="nav_tweaks">แอป &amp; OS</string>
+    <string name="nav_engine">อัปเดต/Engine</string>
+</resources>

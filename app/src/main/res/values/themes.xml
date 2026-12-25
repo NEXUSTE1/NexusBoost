@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.NexusBoost" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/nexus_bg</item>
+        <item name="android:colorBackground">@color/nexus_bg</item>
+        <item name="android:colorPrimary">@color/nexus_emerald</item>
+        <item name="android:colorAccent">@color/nexus_emerald</item>
+        <item name="android:textColorPrimary">@color/nexus_text_primary</item>
+        <item name="android:textColorSecondary">@color/nexus_text_secondary</item>
+        <item name="android:statusBarColor">@color/nexus_bg</item>
+        <item name="android:navigationBarColor">@color/nexus_surface</item>
+    </style>
+</resources>

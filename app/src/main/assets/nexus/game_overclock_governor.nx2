@@ -1,0 +1,113 @@
+; Nexus v2.2.0 (NX2) — Adaptive Game Overclock & Auto-Boost Governor
+; Computes thermally-safe CPU minimum frequency floor %, GPU boost tier,
+; optimal Android Game Mode resolution downscale factor, and Auto-Boost triggers.
+; Hard safety rule: Automatically backs off boost when temperature >= 43.0 C
+; so games stay smooth without sudden thermal shutdown or severe throttling.
+
+(fn oc_clamp ((v i64) (lo i64) (hi i64)) i64
+  (ret (if (< v lo) lo (if (> v hi) hi v)))
+)
+
+; Inputs:
+;   oc_level: 0=Off/Balanced, 1=Smooth Turbo, 2=Game Overclock, 3=Extreme Game OC
+;   in_game: 1 if a game is currently in foreground, 0 otherwise
+;   frame_score: 0..100 from frame_analyzer.nx2
+;   mem_pressure: 0..100 from memory_pressure.nx2
+;   temp_c_x10: current temp in 0.1 C (e.g. 385 = 38.5 C)
+;   battery_pct: 0..100
+; out_ctrl (len >= 7):
+;   [0] target_cpu_min_pct (25..95) — safe CPU min frequency floor %
+;   [1] target_gpu_tier (0=Auto, 1=High, 2=MaxPerformance)
+;   [2] target_downscale_x100 (75, 85, 90, 100 — Android game_overlay downscale)
+;   [3] should_auto_trim_ram (1 = trigger safe background RAM sweep now)
+;   [4] fixed_perf_mode (1 = enable Android PowerHAL fixed-performance-mode)
+;   [5] thermal_guard_active (1 = boost scaled back to prevent overheating)
+;   [6] effective_boost_score (0..100)
+(fn compute_game_overclock ((oc_level i64) (in_game i64) (frame_score i64) (mem_pressure i64) (temp_c_x10 i64) (battery_pct i64) (out_ctrl (arr i64))) i64
+  (if (< (len out_ctrl) 7)
+    (ret 0)
+  )
+  (let lvl (oc_clamp oc_level 0 3))
+  (let fs (oc_clamp frame_score 0 100))
+  (let mp (oc_clamp mem_pressure 0 100))
+  (let bat (oc_clamp battery_pct 0 100))
+
+  ; Base CPU min-frequency floor % and GPU tier by requested OC level
+  (let cpu_floor 30)
+  (let gpu_tier 0)
+  (let fixed_perf 0)
+  (if (== lvl 1)
+    ((set cpu_floor 55)
+     (set gpu_tier 1)
+     (set fixed_perf (if (== in_game 1) 1 0)))
+    (if (== lvl 2)
+      ((set cpu_floor (if (== in_game 1) 78 60))
+       (set gpu_tier (if (== in_game 1) 2 1))
+       (set fixed_perf (if (== in_game 1) 1 0)))
+      (if (== lvl 3)
+        ((set cpu_floor (if (== in_game 1) 92 70))
+         (set gpu_tier 2)
+         (set fixed_perf 1))
+      )
+    )
+  )
+
+  ; Dynamic boost bump when in game and frame pacing is dropping (< 85)
+  (if (&& (== in_game 1) (&& (> lvl 0) (< fs 85)))
+    (set cpu_floor (oc_clamp (+ cpu_floor 8) 30 95))
+  )
+
+  ; Thermal safety governor: smooth step-down to avoid hard OEM thermal throttling cliff
+  (let therm_guard 0)
+  (if (>= temp_c_x10 450)
+    ((set cpu_floor 40)
+     (set gpu_tier 0)
+     (set fixed_perf 0)
+     (set therm_guard 1))
+    (if (>= temp_c_x10 425)
+      ((set cpu_floor (oc_clamp (- cpu_floor 22) 45 70))
+       (set gpu_tier (if (> gpu_tier 1) 1 gpu_tier))
+       (set fixed_perf 0)
+       (set therm_guard 1))
+      (if (>= temp_c_x10 405)
+        ((set cpu_floor (oc_clamp (- cpu_floor 10) 50 82))
+         (set therm_guard 1))
+      )
+    )
+  )
+
+  ; Low-battery guard (< 15%): prevent brownout/voltage-drop stutter
+  (if (< bat 15)
+    ((set cpu_floor (oc_clamp cpu_floor 25 60))
+     (set fixed_perf 0))
+  )
+
+  ; Smart GPU downscale recommendation for Android Game Mode (reduces fragment shader load)
+  (let downscale 100)
+  (if (== lvl 3)
+    (set downscale (if (< fs 75) 75 85))
+    (if (== lvl 2)
+      (set downscale (if (< fs 80) 80 85))
+      (if (== lvl 1)
+        (set downscale (if (< fs 70) 85 90))
+        (set downscale 100)
+      )
+    )
+  )
+
+  ; Decide whether Auto-Boost background service should run a safe RAM trim right now
+  (let trim_thresh (if (== in_game 1) 50 (if (>= lvl 2) 62 72)))
+  (let should_trim (if (&& (> lvl 0) (>= mp trim_thresh)) 1 0))
+
+  ; Composite effective boost intensity score (0..100)
+  (let boost_score (if (== lvl 0) 0 (oc_clamp (+ (/ (* cpu_floor 65) 100) (+ (* gpu_tier 15) (* fixed_perf 10))) 0 100)))
+
+  (aset out_ctrl 0 cpu_floor)
+  (aset out_ctrl 1 gpu_tier)
+  (aset out_ctrl 2 downscale)
+  (aset out_ctrl 3 should_trim)
+  (aset out_ctrl 4 fixed_perf)
+  (aset out_ctrl 5 therm_guard)
+  (aset out_ctrl 6 boost_score)
+  (ret boost_score)
+)

@@ -1,0 +1,159 @@
+package com.nexus.androidoptimizer.ui.fragments
+
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Toast
+import androidx.fragment.app.Fragment
+import androidx.fragment.app.activityViewModels
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.nexus.androidoptimizer.BuildConfig
+import com.nexus.androidoptimizer.databinding.FragmentNexusEngineBinding
+import com.nexus.androidoptimizer.system.AppUpdater
+import com.nexus.androidoptimizer.ui.OptimizerViewModel
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+class NexusEngineFragment : Fragment() {
+
+    private var _binding: FragmentNexusEngineBinding? = null
+    private val binding get() = _binding!!
+    private val viewModel: OptimizerViewModel by activityViewModels()
+
+    override fun onCreateView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?
+    ): View {
+        _binding = FragmentNexusEngineBinding.inflate(inflater, container, false)
+        return binding.root
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+
+        binding.tvCurrentVersion.text =
+            "เวอร์ชันปัจจุบัน: v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) • ${AppUpdater.GITHUB_REPO}"
+
+        binding.btnCheckUpdate.setOnClickListener {
+            viewModel.checkForAppUpdate()
+        }
+
+        binding.btnInstallUpdate.setOnClickListener {
+            viewModel.downloadAndInstallUpdate {
+                try {
+                    startActivity(viewModel.appUpdater.createInstallPermissionIntent())
+                } catch (_: Throwable) {
+                    Toast.makeText(
+                        requireContext(),
+                        "กรุณาเปิดสิทธิ์ติดตั้งแอปที่ไม่รู้จักในหน้าตั้งค่า",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+
+        binding.btnRunBench.setOnClickListener {
+            viewModel.runNativeBenchmark()
+        }
+
+        val sourceChips = listOf(
+            "game_overclock_governor.nx2" to binding.chipSrcOc,
+            "frame_analyzer.nx2" to binding.chipSrcFrame,
+            "memory_pressure.nx2" to binding.chipSrcMem,
+            "thermal_governor.nx2" to binding.chipSrcTherm,
+            "cpu_telemetry_sum.nxi" to binding.chipSrcCpu,
+            "score_mixer.nxi" to binding.chipSrcMixer,
+            "nexus_verification_report.json" to binding.chipSrcReport,
+        )
+        for ((fname, chip) in sourceChips) {
+            chip.setOnClickListener { viewModel.loadNexusSource(fname) }
+        }
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.uiState.collect { state ->
+                    // In-App OTA Updater UI
+                    binding.btnCheckUpdate.isEnabled = !state.isCheckingUpdate && !state.isDownloadingUpdate
+                    binding.btnCheckUpdate.text = if (state.isCheckingUpdate) {
+                        "กำลังเช็กอัปเดต..."
+                    } else {
+                        "ตรวจสอบเวอร์ชันใหม่"
+                    }
+
+                    if (state.updateStatusMsg.isNotBlank()) {
+                        val info = state.updateInfo
+                        binding.tvUpdateStatus.text = buildString {
+                            append(state.updateStatusMsg)
+                            if (info != null && info.hasUpdate && info.releaseNotes.isNotBlank()) {
+                                append("\n\nรายละเอียด v${info.latestVersion}:\n")
+                                append(info.releaseNotes.take(400))
+                            }
+                        }
+                    }
+
+                    val canInstallNow = state.updateInfo?.hasUpdate == true && !state.updateInfo.apkDownloadUrl.isNullOrBlank()
+                    binding.btnInstallUpdate.visibility = if (canInstallNow) View.VISIBLE else View.GONE
+                    binding.btnInstallUpdate.isEnabled = !state.isDownloadingUpdate
+                    binding.btnInstallUpdate.text = if (state.isDownloadingUpdate) {
+                        "กำลังโหลด ${state.downloadProgressPct}%..."
+                    } else {
+                        "ดาวน์โหลด & อัปเดต v${state.updateInfo?.latestVersion ?: ""}"
+                    }
+
+                    binding.pbUpdateDownload.visibility = if (state.isDownloadingUpdate) View.VISIBLE else View.GONE
+                    binding.pbUpdateDownload.progress = state.downloadProgressPct
+
+                    // Nexus Native Engine & Source Viewer
+                    binding.tvEngineBanner.text = state.engineInfo
+                    binding.tvSourceCode.text = state.selectedSourceCode
+                    for ((fname, chip) in sourceChips) {
+                        chip.isSelected = (state.selectedSourceFile == fname)
+                    }
+
+                    binding.btnRunBench.isEnabled = !state.isBenchmarking
+                    binding.btnRunBench.text = if (state.isBenchmarking) {
+                        "กำลังรันทดสอบบน Native SoC..."
+                    } else {
+                        "รันทดสอบ Native & ยืนยันผลคำนวณ (Self-Test)"
+                    }
+
+                    val res = state.benchmarkResult
+                    if (res != null) {
+                        val ringMops = res.ringKopsPerSec / 1000.0
+                        val pmmMops = res.pmmKopsPerSec / 1000.0
+                        val statusStr = if (res.allPassed) "PASS ✓ (Bit-Exact & Zero Leaks)" else "FAIL"
+                        binding.tvBenchOutput.text = String.format(
+                            Locale.US,
+                            "Status: %s\n" +
+                                "Native JNI Loaded: %s\n" +
+                                "Lock-Free SPSC NexusRing: %.2f M ops/sec\n" +
+                                "O(1) TZCNT Bitmap PMM: %.2f M ops/sec\n" +
+                                "NX2 frame_analyzer (120 frames): %d ns/call\n" +
+                                "NXI ARM64 NEON sum([10..80]): %d (expected 360)\n" +
+                                "Z3-Proved score_mixer: sum=%d | digest=%s\n" +
+                                "Total Self-Test Wall Time: %.2f ms",
+                            statusStr,
+                            if (res.nativeEngineActive) "YES (libnexus_opt.so)" else "NO (Fallback)",
+                            ringMops,
+                            pmmMops,
+                            res.nx2LatencyNs,
+                            res.nxiCpuSumValue,
+                            res.nxiMixerScore,
+                            if (res.nxiMixerHashPassed) "VERIFIED ✓" else "MISMATCH",
+                            res.totalBenchUs / 1000.0
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onDestroyView() {
+        _binding = null
+        super.onDestroyView()
+    }
+}

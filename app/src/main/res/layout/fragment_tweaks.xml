@@ -1,0 +1,273 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clipToPadding="false"
+    android:padding="16dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <!-- System Privilege Status Card -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="14dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="สถานะสิทธิ์การปรับแต่งระบบ (OS Privileges)"
+                android:textColor="@color/nexus_text_primary"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvPrivilegeDetails"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:lineSpacingExtra="4dp"
+                android:text="กำลังตรวจสอบสิทธิ์ระบบ..."
+                android:textColor="@color/nexus_text_secondary"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- UI Animation Scale Tuning Card -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="14dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="ความเร็วแอนิเมชันระบบ (UI Animation Scale)"
+                android:textColor="@color/nexus_text_primary"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvCurrentAnimScale"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="ค่าปัจจุบัน: Window 1.0x • Transition 1.0x • Animator 1.0x"
+                android:textColor="@color/nexus_cyan"
+                android:textSize="12sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="การลด Animation Scale เป็น 0.5x ทำให้การสลับหน้าต่าง เปิดแอป และกลับหน้าหลักตอบสนองไวขึ้น 2 เท่า โดยไม่กินแบตเพิ่มและไม่เกิดบัค"
+                android:textColor="@color/nexus_text_secondary"
+                android:textSize="12sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnAnim10"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_btn_outline"
+                    android:text="1.0x"
+                    android:textAllCaps="false"
+                    android:textColor="@color/nexus_text_primary"
+                    android:textSize="12sp" />
+
+                <Button
+                    android:id="@+id/btnAnim05"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_marginHorizontal="4dp"
+                    android:layout_weight="1.2"
+                    android:background="@drawable/bg_btn_emerald"
+                    android:text="0.5x แนะนำ"
+                    android:textAllCaps="false"
+                    android:textColor="@color/nexus_on_emerald"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btnAnim025"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_marginHorizontal="4dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_btn_outline"
+                    android:text="0.25x"
+                    android:textAllCaps="false"
+                    android:textColor="@color/nexus_text_primary"
+                    android:textSize="12sp" />
+
+                <Button
+                    android:id="@+id/btnAnim00"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="4dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_btn_outline"
+                    android:text="ปิด 0x"
+                    android:textAllCaps="false"
+                    android:textColor="@color/nexus_text_primary"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvTweakFeedback"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_code_box"
+                android:padding="10dp"
+                android:textColor="@color/nexus_emerald"
+                android:textSize="12sp"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <!-- Non-Root ADB Unlock Card -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="14dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="ปลดล็อกโหมดปรับแต่ง OS ผ่าน ADB (ไม่ต้อง Root)"
+                android:textColor="@color/nexus_cyan"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="เชื่อมต่อคอมพิวเตอร์แล้วรันคำสั่งปลอดภัย 1 บรรทัดนี้ครั้งเดียว เพื่อให้ Nexus Boost ปรับ Animation Scale ของ OS ได้โดยตรง:"
+                android:textColor="@color/nexus_text_secondary"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/tvAdbCommand"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_code_box"
+                android:fontFamily="monospace"
+                android:padding="10dp"
+                android:textColor="@color/nexus_text_primary"
+                android:textIsSelectable="true"
+                android:textSize="11sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnCopyAdb"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_btn_outline"
+                    android:text="คัดลอกคำสั่ง ADB"
+                    android:textAllCaps="false"
+                    android:textColor="@color/nexus_cyan"
+                    android:textSize="12sp" />
+
+                <Button
+                    android:id="@+id/btnOpenDevOpts"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_btn_outline"
+                    android:text="เปิด Developer Options"
+                    android:textAllCaps="false"
+                    android:textColor="@color/nexus_emerald"
+                    android:textSize="12sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Safe OS Maintenance -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="14dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="บำรุงรักษา OS ขั้นสูง (ART Compiler &amp; Cache Trim)"
+                android:textColor="@color/nexus_text_primary"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="ใช้คำสั่งทางการของ Android เพื่อคอมไพล์แอปเป็น native machine code (เปิดแอปไวขึ้น) และเคลียร์ system cache อย่างปลอดภัย (รองรับทั้ง Root และคัดลอกไปใช้ผ่าน ADB)"
+                android:textColor="@color/nexus_text_secondary"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/btnArtDexopt"
+                android:layout_width="match_parent"
+                android:layout_height="42dp"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_btn_outline"
+                android:text="รัน / คัดลอก ART Speed Optimization (bg-dexopt-job)"
+                android:textAllCaps="false"
+                android:textColor="@color/nexus_text_primary"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/btnTrimSystemCaches"
+                android:layout_width="match_parent"
+                android:layout_height="42dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_btn_outline"
+                android:text="รัน / คัดลอก Android System Cache Trim (pm trim-caches)"
+                android:textAllCaps="false"
+                android:textColor="@color/nexus_text_primary"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/btnRestoreDefaults"
+                android:layout_width="match_parent"
+                android:layout_height="42dp"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_btn_amber"
+                android:text="คืนค่าเริ่มต้น OS ทั้งหมดอย่างปลอดภัย"
+                android:textAllCaps="false"
+                android:textColor="@color/nexus_amber"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+    </LinearLayout>
+</ScrollView>

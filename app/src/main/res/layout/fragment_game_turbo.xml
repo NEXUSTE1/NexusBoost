@@ -1,0 +1,265 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clipToPadding="false"
+    android:padding="16dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <!-- Nexus NX2 Game Overclock Governor Card -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="14dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Nexus Game Overclock &amp; FPS Accelerator"
+                android:textColor="@color/nexus_emerald"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvOcModeBanner"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="คำนวณด้วย Nexus NX2 (game_overclock_governor.nx2)"
+                android:textColor="@color/nexus_text_secondary"
+                android:textSize="12sp" />
+
+            <!-- 4-Tier OC Level Pills -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/chipOcOff"
+                    android:layout_width="0dp"
+                    android:layout_height="34dp"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_chip"
+                    android:gravity="center"
+                    android:text="ปิด OC"
+                    android:textColor="@color/nexus_text_primary"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/chipOcTurbo"
+                    android:layout_width="0dp"
+                    android:layout_height="34dp"
+                    android:layout_marginHorizontal="2dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_chip"
+                    android:gravity="center"
+                    android:text="Turbo"
+                    android:textColor="@color/nexus_text_primary"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/chipOcGame"
+                    android:layout_width="0dp"
+                    android:layout_height="34dp"
+                    android:layout_marginHorizontal="2dp"
+                    android:layout_weight="1.15"
+                    android:background="@drawable/bg_chip"
+                    android:gravity="center"
+                    android:text="Game OC"
+                    android:textColor="@color/nexus_text_primary"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/chipOcExtreme"
+                    android:layout_width="0dp"
+                    android:layout_height="34dp"
+                    android:layout_marginStart="4dp"
+                    android:layout_weight="1.15"
+                    android:background="@drawable/bg_chip"
+                    android:gravity="center"
+                    android:text="Extreme"
+                    android:textColor="@color/nexus_text_primary"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvOcTierDesc"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:textColor="@color/nexus_text_secondary"
+                android:textSize="12sp" />
+
+            <!-- Live NX2 Target Telemetry Box -->
+            <TextView
+                android:id="@+id/tvOcTargets"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_code_box"
+                android:fontFamily="monospace"
+                android:padding="12dp"
+                android:textColor="@color/nexus_cyan"
+                android:textSize="11sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnApplyGameOc"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1.4"
+                    android:background="@drawable/bg_btn_emerald"
+                    android:text="เปิดเร่งเกมตอนนี้ (Apply OC)"
+                    android:textAllCaps="false"
+                    android:textColor="@color/nexus_on_emerald"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btnResetOc"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="0.9"
+                    android:background="@drawable/bg_btn_amber"
+                    android:text="คืนค่าปกติ"
+                    android:textAllCaps="false"
+                    android:textColor="@color/nexus_amber"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvOcResult"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_code_box"
+                android:padding="10dp"
+                android:textColor="@color/nexus_emerald"
+                android:textSize="12sp"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <!-- Automatic Game Launch Detection (Usage Access) Card -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="14dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="14dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="ตรวจจับการเปิดเกมอัตโนมัติ (Auto Game Detector)"
+                android:textColor="@color/nexus_text_primary"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvUsageAccessStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:textColor="@color/nexus_text_secondary"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/btnGrantUsageAccess"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_btn_outline"
+                android:text="เปิดสิทธิ์ Usage Access เพื่อตรวจจับเกมอัตโนมัติ"
+                android:textAllCaps="false"
+                android:textColor="@color/nexus_cyan"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- Real Non-Root Game FPS Acceleration Guide -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="14dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="14dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="ทำไมเกมถึงยังแลคบนเครื่องไม่ Root และวิธีแก้จริง (25–45% ลื่นขึ้น)"
+                android:textColor="@color/nexus_amber"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:lineSpacingExtra="3dp"
+                android:text="• เครื่อง Root: แอปปรับ CPU/GPU Governor, ยกพื้นความถี่, และเปิด PowerHAL Fixed-Performance ให้โดยตรงทันที\n• เครื่องไม่ Root: เคอร์เนล Android บล็อกการปรับความถี่ CPU โดยตรง แต่ Android 12–16 มีโหมดเร่งเกมจริงของระบบ (Fixed Performance + Game Mode + GPU Downscale 0.85x + ART Speed Compile) ซึ่งกดปุ่ม 'คัดลอกคำสั่ง OC เกมนี้' ด้านล่างแล้วรันผ่าน Wireless Debugging / LADB หรือ PC ครั้งเดียว เกมจะลื่นขึ้นชัดเจนและลดกระตุกจริงครับ"
+                android:textColor="@color/nexus_text_secondary"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- Installed Games List -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tvGamesHeader"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="เกมที่พบในเครื่อง (Game Turbo Launcher)"
+                android:textColor="@color/nexus_text_primary"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btnRefreshGames"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:background="@drawable/bg_btn_outline"
+                android:paddingHorizontal="12dp"
+                android:text="รีเฟรช"
+                android:textAllCaps="false"
+                android:textColor="@color/nexus_cyan"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/gamesListContainer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+
+    </LinearLayout>
+</ScrollView>

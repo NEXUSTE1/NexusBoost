@@ -1,0 +1,99 @@
+; Nexus v2.1.1 (NX2) — Android Frame Pacing, Jank & Smoothness Analyzer
+; Compiled with strict static typing, provable Bounds-Check Elimination (BCE),
+; and Whole Program Optimization (WPO) via nx2_compiler.py.
+
+(fn frame_clamp ((v i64) (lo i64) (hi i64)) i64
+  (ret (if (< v lo) lo (if (> v hi) hi v)))
+)
+
+(fn abs_diff_i64 ((a i64) (b i64)) i64
+  (ret (if (>= a b) (- a b) (- b a)))
+)
+
+; frame_us: array of Choreographer frame durations in microseconds
+; budget_us: target vsync budget in microseconds (e.g. 16667 for 60Hz, 8333 for 120Hz)
+; out_stats (len >= 8):
+;   [0] valid_frames
+;   [1] avg_frame_us
+;   [2] max_frame_us
+;   [3] jank_count (> budget + 2500 us)
+;   [4] freeze_count (> budget * 2)
+;   [5] smoothness_score (0..100)
+;   [6] effective_fps_x10 (e.g. 598 = 59.8 fps)
+;   [7] avg_jitter_us
+(fn analyze_frames ((frame_us (arr i64)) (budget_us i64) (out_stats (arr i64))) i64
+  (let n (len frame_us))
+  (let out_n (len out_stats))
+  (let safe_budget (if (<= budget_us 1000) 16667 budget_us))
+  (if (|| (<= n 0) (< out_n 8))
+    (ret 100)
+  )
+  (let total_us 0)
+  (let valid_cnt 0)
+  (let max_us 0)
+  (let jank_cnt 0)
+  (let freeze_cnt 0)
+  (let jitter_sum 0)
+  (let prev_us 0)
+  (let has_prev 0)
+  (let jank_thresh (+ safe_budget 2500))
+  (let freeze_thresh (* safe_budget 2))
+
+  (for i 0 (len frame_us)
+    (let dt (get frame_us i))
+    (if (> dt 0)
+      ((let clamped_dt (frame_clamp dt 1000 500000))
+       (set total_us (+ total_us clamped_dt))
+       (set valid_cnt (+ valid_cnt 1))
+       (if (> clamped_dt max_us)
+         (set max_us clamped_dt)
+       )
+       (if (> clamped_dt jank_thresh)
+         (set jank_cnt (+ jank_cnt 1))
+       )
+       (if (> clamped_dt freeze_thresh)
+         (set freeze_cnt (+ freeze_cnt 1))
+       )
+       (if (== has_prev 1)
+         (set jitter_sum (+ jitter_sum (abs_diff_i64 clamped_dt prev_us)))
+       )
+       (set prev_us clamped_dt)
+       (set has_prev 1))
+    )
+  )
+
+  (if (<= valid_cnt 0)
+    ((aset out_stats 0 0)
+     (aset out_stats 1 safe_budget)
+     (aset out_stats 2 safe_budget)
+     (aset out_stats 3 0)
+     (aset out_stats 4 0)
+     (aset out_stats 5 100)
+     (aset out_stats 6 (/ 10000000 safe_budget))
+     (aset out_stats 7 0)
+     (ret 100))
+  )
+
+  (let avg_us (/ total_us valid_cnt))
+  (let jitter_denom (if (> valid_cnt 1) (- valid_cnt 1) 1))
+  (let avg_jitter (/ jitter_sum jitter_denom))
+  (let safe_avg (if (<= avg_us 1000) 1000 avg_us))
+  (let max_fps_x10 (+ (/ 10000000 safe_budget) 5))
+  (let eff_fps_x10 (frame_clamp (/ 10000000 safe_avg) 10 max_fps_x10))
+
+  ; Penalty model: jank rate (up to 45 pts), freezes (up to 30 pts), jitter (up to 25 pts)
+  (let jank_pen (frame_clamp (/ (* jank_cnt 90) valid_cnt) 0 45))
+  (let freeze_pen (frame_clamp (/ (* freeze_cnt 150) valid_cnt) 0 30))
+  (let jitter_pen (frame_clamp (/ (* avg_jitter 25) safe_budget) 0 25))
+  (let score (frame_clamp (- 100 (+ (+ jank_pen freeze_pen) jitter_pen)) 0 100))
+
+  (aset out_stats 0 valid_cnt)
+  (aset out_stats 1 avg_us)
+  (aset out_stats 2 max_us)
+  (aset out_stats 3 jank_cnt)
+  (aset out_stats 4 freeze_cnt)
+  (aset out_stats 5 score)
+  (aset out_stats 6 eff_fps_x10)
+  (aset out_stats 7 avg_jitter)
+  (ret score)
+)

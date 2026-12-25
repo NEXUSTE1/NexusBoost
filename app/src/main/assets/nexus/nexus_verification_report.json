@@ -1,0 +1,114 @@
+{
+  "nexus_compiler_version": "2.1.1",
+  "nx2_kernels": {
+    "frame_analyzer": {
+      "entry": "nx_analyze_frames",
+      "differential_cases_passed": 86,
+      "wpo": {
+        "inlined_calls": 2,
+        "dead_functions_eliminated": [
+          "abs_diff_i64"
+        ]
+      },
+      "codegen": {
+        "bce_eliminated": 1,
+        "bce_kept": 16,
+        "simd_loops_emitted": 0,
+        "parallel_loops_emitted": 0,
+        "strict_fp_seq_reductions": 0
+      },
+      "strict_fp": true
+    },
+    "memory_pressure": {
+      "entry": "nx_classify_memory_pressure",
+      "differential_cases_passed": 85,
+      "wpo": {
+        "inlined_calls": 4,
+        "dead_functions_eliminated": []
+      },
+      "codegen": {
+        "bce_eliminated": 0,
+        "bce_kept": 5,
+        "simd_loops_emitted": 0,
+        "parallel_loops_emitted": 0,
+        "strict_fp_seq_reductions": 0
+      }
+    },
+    "thermal_governor": {
+      "entry": "nx_evaluate_system_health",
+      "differential_cases_passed": 85,
+      "wpo": {
+        "inlined_calls": 4,
+        "dead_functions_eliminated": []
+      },
+      "codegen": {
+        "bce_eliminated": 0,
+        "bce_kept": 6,
+        "simd_loops_emitted": 0,
+        "parallel_loops_emitted": 0,
+        "strict_fp_seq_reductions": 0
+      }
+    },
+    "game_overclock_governor": {
+      "entry": "nx_compute_game_overclock",
+      "differential_cases_passed": 86,
+      "wpo": {
+        "inlined_calls": 5,
+        "dead_functions_eliminated": []
+      },
+      "codegen": {
+        "bce_eliminated": 0,
+        "bce_kept": 7,
+        "simd_loops_emitted": 0,
+        "parallel_loops_emitted": 0,
+        "strict_fp_seq_reductions": 0
+      }
+    }
+  },
+  "nxi_kernels": {
+    "cpu_telemetry_sum": {
+      "backend": "neon",
+      "arm64_code_bytes": 40,
+      "jni_symbol": "Java_com_nexus_androidoptimizer_nexus_NexusNative_nxiCpuSumRaw",
+      "test_vector_in": [
+        10,
+        20,
+        30,
+        40,
+        50,
+        60,
+        70,
+        80
+      ],
+      "test_vector_expected": [
+        "360"
+      ]
+    },
+    "score_mixer": {
+      "arm64_code_bytes": 88,
+      "arm64_z3_proof": "proved",
+      "x86_64_code_bytes": 68,
+      "x86_64_z3_proof": "proved",
+      "jni_symbol": "Java_com_nexus_androidoptimizer_nexus_NexusNative_nxiScoreMixerRaw",
+      "test_vector_in": [
+        95,
+        82,
+        90,
+        88
+      ],
+      "test_vector_expected": [
+        "8935",
+        "17646375865682690522"
+      ]
+    }
+  },
+  "os_primitives": {
+    "source_module": "Nexus-v2.1.1/domain_os.py",
+    "primitives": [
+      "nexus_pmm_alloc (O(1) TZCNT Bitmap Physical Page Allocator)",
+      "nexus_pmm_free",
+      "NexusRing (64-byte Cache-Line-Padded Lock-Free SPSC Ring Buffer)",
+      "nexus_ring_push / nexus_ring_pop / nexus_ring_bench_ops"
+    ]
+  }
+}

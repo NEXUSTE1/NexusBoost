@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Stylized Nexus N + Speed Bolt emblem -->
+    <path
+        android:fillColor="#00E5A0"
+        android:pathData="M33,73V35H41L59,59V35H67V73H59L41,49V73H33Z" />
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M74,31L66,46H73L68,60L80,43H72L74,31Z" />
+</vector>

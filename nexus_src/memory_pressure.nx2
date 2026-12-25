@@ -1,0 +1,66 @@
+; Nexus v2.1.1 (NX2) — Android Memory Pressure & LMKD Headroom Classifier
+; Evaluates RAM usage, reclaimable caches, ZRAM/swap pressure, and LMKD proximity.
+
+(fn mem_clamp ((v i64) (lo i64) (hi i64)) i64
+  (ret (if (< v lo) lo (if (> v hi) hi v)))
+)
+
+; out_metrics (len >= 5):
+;   [0] ram_used_pct (0..100)
+;   [1] headroom_pct (0..100)
+;   [2] swap_pressure_pct (0..100)
+;   [3] composite_pressure (0..100)
+;   [4] action_level (0=Optimal, 1=LightTrim, 2=SmartBoost, 3=CriticalRelief)
+(fn classify_memory_pressure ((total_kb i64) (avail_kb i64) (cached_kb i64) (swap_total_kb i64) (swap_free_kb i64) (low_mem_thresh_kb i64) (out_metrics (arr i64))) i64
+  (if (|| (<= total_kb 0) (< (len out_metrics) 5))
+    (ret 0)
+  )
+  (let safe_avail (mem_clamp avail_kb 0 total_kb))
+  (let safe_cached (mem_clamp cached_kb 0 total_kb))
+  (let used_kb (- total_kb safe_avail))
+  (let ram_used_pct (mem_clamp (/ (* used_kb 100) total_kb) 0 100))
+
+  ; Effective headroom includes available RAM plus 40% of clean page cache
+  (let eff_free_kb (mem_clamp (+ safe_avail (/ (* safe_cached 40) 100)) 0 total_kb))
+  (let headroom_pct (mem_clamp (/ (* eff_free_kb 100) total_kb) 0 100))
+
+  ; ZRAM / Swap pressure
+  (let swap_pct 0)
+  (if (> swap_total_kb 0)
+    ((let safe_swap_free (mem_clamp swap_free_kb 0 swap_total_kb))
+     (let swap_used (- swap_total_kb safe_swap_free))
+     (set swap_pct (mem_clamp (/ (* swap_used 100) swap_total_kb) 0 100)))
+  )
+
+  ; LMKD proximity bonus penalty when available RAM approaches lowMemory threshold
+  (let lmkd_pen 0)
+  (if (> low_mem_thresh_kb 0)
+    ((let warn_zone (* low_mem_thresh_kb 2))
+     (if (< safe_avail warn_zone)
+       (set lmkd_pen (mem_clamp (/ (* (- warn_zone safe_avail) 25) warn_zone) 0 25))
+     ))
+  )
+
+  ; Composite pressure = 65% RAM used + 20% swap pressure + LMKD proximity (clamped 0..100)
+  (let raw_p (+ (+ (/ (* ram_used_pct 65) 100) (/ (* swap_pct 20) 100)) lmkd_pen))
+  (let pressure (mem_clamp raw_p 0 100))
+
+  (let action 0)
+  (if (>= pressure 78)
+    (set action 3)
+    (if (>= pressure 60)
+      (set action 2)
+      (if (>= pressure 42)
+        (set action 1)
+        (set action 0)
+      )
+    )
+  )
+
+  (aset out_metrics 0 ram_used_pct)
+  (aset out_metrics 1 headroom_pct)
+  (aset out_metrics 2 swap_pct)
+  (aset out_metrics 3 pressure)
+  (aset out_metrics 4 action)
+  (ret pressure)
+)

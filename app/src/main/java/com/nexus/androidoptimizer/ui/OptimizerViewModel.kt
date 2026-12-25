@@ -1,0 +1,469 @@
+package com.nexus.androidoptimizer.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.nexus.androidoptimizer.nexus.FrameAnalysis
+import com.nexus.androidoptimizer.nexus.GameOverclockPlan
+import com.nexus.androidoptimizer.nexus.MemoryPressureResult
+import com.nexus.androidoptimizer.nexus.NativeBenchmarkResult
+import com.nexus.androidoptimizer.nexus.NexusNative
+import com.nexus.androidoptimizer.nexus.SystemHealthPlan
+import com.nexus.androidoptimizer.system.AndroidOptimizerEngine
+import com.nexus.androidoptimizer.system.AppUpdater
+import com.nexus.androidoptimizer.system.AutoBoostLiveStatus
+import com.nexus.androidoptimizer.system.BoostReport
+import com.nexus.androidoptimizer.system.DeviceTelemetry
+import com.nexus.androidoptimizer.system.GameAppItem
+import com.nexus.androidoptimizer.system.GameOverclockEngine
+import com.nexus.androidoptimizer.system.ManagedAppInfo
+import com.nexus.androidoptimizer.system.NexusAutoBoostService
+import com.nexus.androidoptimizer.system.OverclockApplyResult
+import com.nexus.androidoptimizer.system.OverclockTier
+import com.nexus.androidoptimizer.system.PerformanceMode
+import com.nexus.androidoptimizer.system.PrivilegeStatus
+import com.nexus.androidoptimizer.system.ReleaseUpdateInfo
+import com.nexus.androidoptimizer.system.SystemTelemetryReader
+import com.nexus.androidoptimizer.system.TweakActionResult
+import com.nexus.androidoptimizer.system.UpdateCheckOutcome
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+data class OptimizerUiState(
+    val telemetry: DeviceTelemetry? = null,
+    val frameAnalysis: FrameAnalysis = FrameAnalysis(0, 16667, 16667, 0, 0, 100, 60f, 0),
+    val frameHistoryUs: LongArray = LongArray(0),
+    val memoryPressure: MemoryPressureResult = MemoryPressureResult(0, 100, 0, 0, 0),
+    val healthPlan: SystemHealthPlan = SystemHealthPlan(100, 100, 0, 100, 50, 0L),
+    val overclockPlan: GameOverclockPlan = GameOverclockPlan(78, 2, 85, false, true, false, 90),
+    val selectedMode: PerformanceMode = PerformanceMode.SMOOTH,
+    val autoBoostEnabled: Boolean = false,
+    val autoStartOnBoot: Boolean = true,
+    val autoBoostLive: AutoBoostLiveStatus = AutoBoostLiveStatus(),
+    val selectedOcTier: OverclockTier = OverclockTier.OVERCLOCK,
+    val hasUsageStatsAccess: Boolean = false,
+    val installedGames: List<GameAppItem> = emptyList(),
+    val lastOcResult: OverclockApplyResult? = null,
+    val isApplyingOc: Boolean = false,
+    val isBoosting: Boolean = false,
+    val lastBoostReport: BoostReport? = null,
+    val managedApps: List<ManagedAppInfo> = emptyList(),
+    val isLoadingApps: Boolean = false,
+    val privilegeStatus: PrivilegeStatus? = null,
+    val lastTweakResult: TweakActionResult? = null,
+    val isBenchmarking: Boolean = false,
+    val benchmarkResult: NativeBenchmarkResult? = null,
+    val engineInfo: String = NexusNative.engineInfo(),
+    val verificationReportJson: String = "",
+    val selectedSourceFile: String = "game_overclock_governor.nx2",
+    val selectedSourceCode: String = "",
+    // In-App OTA Updater state
+    val isCheckingUpdate: Boolean = false,
+    val updateInfo: ReleaseUpdateInfo? = null,
+    val updateStatusMsg: String = "",
+    val isDownloadingUpdate: Boolean = false,
+    val downloadProgressPct: Int = 0,
+    val downloadedApkFile: File? = null,
+)
+
+class OptimizerViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val telemetryReader = SystemTelemetryReader(application)
+    val optimizerEngine = AndroidOptimizerEngine(application)
+    val ocEngine = GameOverclockEngine(application)
+    val appUpdater = AppUpdater(application)
+
+    private val _uiState = MutableStateFlow(
+        OptimizerUiState(
+            selectedMode = optimizerEngine.getSelectedMode(),
+            autoBoostEnabled = ocEngine.isAutoBoostEnabled(),
+            autoStartOnBoot = ocEngine.isAutoStartOnBoot(),
+            selectedOcTier = ocEngine.getOverclockTier(),
+            hasUsageStatsAccess = ocEngine.hasUsageStatsPermission(),
+        )
+    )
+    val uiState: StateFlow<OptimizerUiState> = _uiState.asStateFlow()
+
+    private var telemetryJob: Job? = null
+    private var prevTempCx10: Int = 330
+
+    init {
+        viewModelScope.launch {
+            NexusAutoBoostService.liveStatus.collect { live ->
+                _uiState.update {
+                    it.copy(
+                        autoBoostLive = live,
+                        autoBoostEnabled = ocEngine.isAutoBoostEnabled() || live.running,
+                    )
+                }
+            }
+        }
+        refreshPrivileges()
+        loadManagedApps()
+        loadInstalledGames()
+        loadNexusAssetMetadata()
+        loadNexusSource("game_overclock_governor.nx2")
+        // Sync running state if user left Auto-Boost ON
+        if (ocEngine.isAutoBoostEnabled() && !NexusAutoBoostService.liveStatus.value.running) {
+            try {
+                NexusAutoBoostService.start(application)
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    fun startTelemetryLoop() {
+        if (telemetryJob?.isActive == true) return
+        telemetryJob = viewModelScope.launch(Dispatchers.IO) {
+            while (isActive) {
+                sampleOnce()
+                delay(1000L)
+            }
+        }
+    }
+
+    fun stopTelemetryLoop() {
+        telemetryJob?.cancel()
+        telemetryJob = null
+    }
+
+    private fun sampleOnce() {
+        val snap = telemetryReader.readSnapshot()
+        val frameAnalysis = NexusNative.drainAndAnalyzeFrames(snap.frameBudgetUs)
+        val frameHist = NexusNative.snapshotFrames(90)
+
+        val memPressure = NexusNative.classifyMemory(
+            totalKb = snap.totalRamKb,
+            availKb = snap.availRamKb,
+            cachedKb = snap.cachedRamKb,
+            swapTotalKb = snap.swapTotalKb,
+            swapFreeKb = snap.swapFreeKb,
+            lowMemThreshKb = snap.lowMemThresholdKb,
+        )
+
+        val currTempCx10 = (snap.tempCelsius * 10f).toInt()
+        val health = NexusNative.evaluateHealth(
+            frameScore = frameAnalysis.smoothnessScore,
+            memPressure = memPressure.compositePressure,
+            cpuLoadPct = snap.cpuLoadPct,
+            tempCx10 = currTempCx10,
+            prevTempCx10 = prevTempCx10,
+            storageFreePct = snap.storageFreePct,
+            animScaleX100 = snap.maxAnimScaleX100,
+        )
+        prevTempCx10 = currTempCx10
+
+        val ocTier = _uiState.value.selectedOcTier
+        val ocPlan = NexusNative.computeGameOverclock(
+            ocLevel = ocTier.level,
+            inGame = true, // preview active in-game governor targets
+            frameScore = frameAnalysis.smoothnessScore,
+            memPressure = memPressure.compositePressure,
+            tempCx10 = currTempCx10,
+            batteryPct = snap.batteryPct,
+        )
+
+        _uiState.update {
+            it.copy(
+                telemetry = snap,
+                frameAnalysis = frameAnalysis,
+                frameHistoryUs = frameHist,
+                memoryPressure = memPressure,
+                healthPlan = health,
+                overclockPlan = ocPlan,
+                hasUsageStatsAccess = ocEngine.hasUsageStatsPermission(),
+            )
+        }
+    }
+
+    fun setAutoBoostEnabled(enabled: Boolean) {
+        val app = getApplication<Application>()
+        ocEngine.setAutoBoostEnabled(enabled)
+        if (enabled) {
+            try {
+                NexusAutoBoostService.start(app)
+            } catch (_: Throwable) {
+            }
+        } else {
+            NexusAutoBoostService.stop(app)
+        }
+        _uiState.update { it.copy(autoBoostEnabled = enabled) }
+    }
+
+    fun setAutoStartOnBoot(enabled: Boolean) {
+        ocEngine.setAutoStartOnBoot(enabled)
+        _uiState.update { it.copy(autoStartOnBoot = enabled) }
+    }
+
+    fun selectOverclockTier(tier: OverclockTier) {
+        ocEngine.setOverclockTier(tier)
+        _uiState.update { it.copy(selectedOcTier = tier) }
+        viewModelScope.launch(Dispatchers.IO) { sampleOnce() }
+    }
+
+    fun loadInstalledGames() {
+        viewModelScope.launch {
+            val games = ocEngine.loadInstalledGames()
+            _uiState.update { it.copy(installedGames = games, hasUsageStatsAccess = ocEngine.hasUsageStatsPermission()) }
+        }
+    }
+
+    fun applyGameOverclockNow(targetGamePkg: String? = null, launchAfter: Boolean = false) {
+        if (_uiState.value.isApplyingOc) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isApplyingOc = true) }
+            val priv = optimizerEngine.checkPrivileges()
+            val snap = withContext(Dispatchers.IO) { telemetryReader.readSnapshot() }
+            val mem = NexusNative.classifyMemory(
+                snap.totalRamKb, snap.availRamKb, snap.cachedRamKb,
+                snap.swapTotalKb, snap.swapFreeKb, snap.lowMemThresholdKb
+            )
+            val tier = _uiState.value.selectedOcTier
+            val plan = NexusNative.computeGameOverclock(
+                ocLevel = tier.level,
+                inGame = true,
+                frameScore = _uiState.value.frameAnalysis.smoothnessScore,
+                memPressure = mem.compositePressure,
+                tempCx10 = (snap.tempCelsius * 10f).toInt(),
+                batteryPct = snap.batteryPct,
+            )
+            // Pre-sweep non-whitelisted background RAM hogs before game starts
+            optimizerEngine.runSmartBoost(PerformanceMode.GAME)
+            val res = ocEngine.applyOverclockPlan(plan, targetGamePkg, snap.displayRefreshHz, priv)
+            withContext(Dispatchers.IO) { sampleOnce() }
+            _uiState.update { it.copy(isApplyingOc = false, lastOcResult = res) }
+            if (launchAfter && !targetGamePkg.isNullOrBlank()) {
+                ocEngine.launchGame(targetGamePkg)
+            }
+        }
+    }
+
+    fun restoreOverclockClocks() {
+        viewModelScope.launch {
+            val priv = optimizerEngine.checkPrivileges()
+            ocEngine.restoreHardwareClocks(priv)
+            ocEngine.setOverclockTier(OverclockTier.OFF)
+            val plan = NexusNative.computeGameOverclock(0, false, 100, 30, 330, 80)
+            _uiState.update {
+                it.copy(
+                    selectedOcTier = OverclockTier.OFF,
+                    overclockPlan = plan,
+                    lastOcResult = OverclockApplyResult(
+                        appliedKernelLevel = false,
+                        appliedGameMode = false,
+                        appliedRefreshRate = false,
+                        activePlan = plan,
+                        summaryTh = "คืนค่าความเร็ว CPU/GPU และปิดโหมด Game Overclock เรียบร้อยแล้ว"
+                    )
+                )
+            }
+        }
+    }
+
+    fun selectMode(mode: PerformanceMode) {
+        optimizerEngine.setSelectedMode(mode)
+        _uiState.update { it.copy(selectedMode = mode) }
+    }
+
+    fun runSmartBoost() {
+        if (_uiState.value.isBoosting) return
+        val mode = _uiState.value.selectedMode
+        viewModelScope.launch {
+            _uiState.update { it.copy(isBoosting = true) }
+            val report = optimizerEngine.runSmartBoost(mode)
+            withContext(Dispatchers.IO) { sampleOnce() }
+            _uiState.update { it.copy(isBoosting = false, lastBoostReport = report) }
+        }
+    }
+
+    fun loadManagedApps() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingApps = true) }
+            val apps = optimizerEngine.loadManagedApps()
+            _uiState.update { it.copy(managedApps = apps, isLoadingApps = false) }
+        }
+    }
+
+    fun toggleAppProtection(packageName: String, protected: Boolean) {
+        optimizerEngine.setAppProtected(packageName, protected)
+        _uiState.update { state ->
+            val updated = state.managedApps.map { app ->
+                if (app.packageName == packageName) app.copy(isUserProtected = protected) else app
+            }.sortedWith(compareByDescending<ManagedAppInfo> { it.isProtected }.thenBy { it.appName.lowercase() })
+            state.copy(managedApps = updated)
+        }
+    }
+
+    fun refreshPrivileges() {
+        viewModelScope.launch {
+            val priv = optimizerEngine.checkPrivileges()
+            _uiState.update {
+                it.copy(
+                    privilegeStatus = priv,
+                    hasUsageStatsAccess = ocEngine.hasUsageStatsPermission(),
+                )
+            }
+        }
+    }
+
+    fun applyAnimationScale(scale: Float) {
+        viewModelScope.launch {
+            val res = optimizerEngine.setAnimationScales(scale)
+            withContext(Dispatchers.IO) { sampleOnce() }
+            _uiState.update { it.copy(lastTweakResult = res) }
+        }
+    }
+
+    fun runRootCommand(cmd: String, labelTh: String) {
+        viewModelScope.launch {
+            val res = optimizerEngine.runRootMaintenanceCommand(cmd, labelTh)
+            withContext(Dispatchers.IO) { sampleOnce() }
+            _uiState.update { it.copy(lastTweakResult = res) }
+        }
+    }
+
+    fun restoreDefaults() {
+        viewModelScope.launch {
+            val priv = optimizerEngine.checkPrivileges()
+            ocEngine.restoreHardwareClocks(priv)
+            val res = optimizerEngine.restoreSafeDefaults()
+            withContext(Dispatchers.IO) { sampleOnce() }
+            _uiState.update {
+                it.copy(
+                    selectedMode = PerformanceMode.BALANCED,
+                    lastTweakResult = res,
+                )
+            }
+        }
+    }
+
+    // --- Built-in In-App OTA Updater ---
+    fun checkForAppUpdate() {
+        if (_uiState.value.isCheckingUpdate) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isCheckingUpdate = true,
+                    updateStatusMsg = "กำลังตรวจสอบเวอร์ชันล่าสุดจาก GitHub Releases..."
+                )
+            }
+            when (val outcome = appUpdater.checkForUpdate()) {
+                is UpdateCheckOutcome.Success -> {
+                    val info = outcome.info
+                    val msg = if (info.hasUpdate) {
+                        "พบเวอร์ชันใหม่ v${info.latestVersion}! (ปัจจุบัน v${info.currentVersion}) กดปุ่มดาวน์โหลดและติดตั้งด้านล่างได้เลย"
+                    } else {
+                        "✓ คุณกำลังใช้เวอร์ชันล่าสุดแล้ว (v${info.currentVersion})"
+                    }
+                    _uiState.update {
+                        it.copy(
+                            isCheckingUpdate = false,
+                            updateInfo = info,
+                            updateStatusMsg = msg
+                        )
+                    }
+                }
+                is UpdateCheckOutcome.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            isCheckingUpdate = false,
+                            updateStatusMsg = outcome.messageTh
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun downloadAndInstallUpdate(onNeedInstallPermission: () -> Unit) {
+        val url = _uiState.value.updateInfo?.apkDownloadUrl ?: return
+        if (_uiState.value.isDownloadingUpdate) return
+        if (!appUpdater.canInstallPackages()) {
+            _uiState.update {
+                it.copy(updateStatusMsg = "กรุณาอนุญาตสิทธิ์ 'ติดตั้งแอปที่ไม่รู้จัก' ให้ Nexus Boost ก่อน จากนั้นกดอัปเดตอีกครั้ง")
+            }
+            onNeedInstallPermission()
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isDownloadingUpdate = true,
+                    downloadProgressPct = 0,
+                    updateStatusMsg = "กำลังดาวน์โหลด APK เวอร์ชันใหม่..."
+                )
+            }
+            val result = appUpdater.downloadUpdateApk(url) { pct ->
+                _uiState.update { it.copy(downloadProgressPct = pct) }
+            }
+            result.onSuccess { file ->
+                _uiState.update {
+                    it.copy(
+                        isDownloadingUpdate = false,
+                        downloadProgressPct = 100,
+                        downloadedApkFile = file,
+                        updateStatusMsg = "ดาวน์โหลดเสร็จสิ้น! กำลังเปิดหน้าติดตั้งอัปเดต..."
+                    )
+                }
+                val launched = appUpdater.launchApkInstaller(file)
+                if (!launched) {
+                    _uiState.update {
+                        it.copy(updateStatusMsg = "ไม่สามารถเปิดตัวติดตั้งอัตโนมัติได้ กรุณาลองกดอีกครั้ง")
+                    }
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isDownloadingUpdate = false,
+                        updateStatusMsg = "ดาวน์โหลดไม่สำเร็จ: ${err.localizedMessage ?: "Network error"}"
+                    )
+                }
+            }
+        }
+    }
+
+    fun runNativeBenchmark() {
+        if (_uiState.value.isBenchmarking) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isBenchmarking = true) }
+            val result = withContext(Dispatchers.Default) {
+                NexusNative.runNativeBenchmark(ringIters = 200_000, pmmIters = 50_000)
+            }
+            _uiState.update { it.copy(isBenchmarking = false, benchmarkResult = result) }
+        }
+    }
+
+    fun loadNexusSource(fileName: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val content = try {
+                getApplication<Application>().assets.open("nexus/$fileName").bufferedReader().use { it.readText() }
+            } catch (_: Throwable) {
+                "// Unable to read asset nexus/$fileName"
+            }
+            _uiState.update {
+                it.copy(selectedSourceFile = fileName, selectedSourceCode = content)
+            }
+        }
+    }
+
+    private fun loadNexusAssetMetadata() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val json = try {
+                getApplication<Application>().assets.open("nexus/nexus_verification_report.json")
+                    .bufferedReader().use { it.readText() }
+            } catch (_: Throwable) {
+                "{}"
+            }
+            _uiState.update { it.copy(verificationReportJson = json) }
+        }
+    }
+}

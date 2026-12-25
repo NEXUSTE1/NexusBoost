@@ -385,7 +385,8 @@ class OptimizerViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun downloadAndInstallUpdate(onNeedInstallPermission: () -> Unit) {
-        val url = _uiState.value.updateInfo?.apkDownloadUrl ?: return
+        val info = _uiState.value.updateInfo ?: return
+        val url = info.apkDownloadUrl ?: return
         if (_uiState.value.isDownloadingUpdate) return
         if (!appUpdater.canInstallPackages()) {
             _uiState.update {
@@ -399,10 +400,10 @@ class OptimizerViewModel(application: Application) : AndroidViewModel(applicatio
                 it.copy(
                     isDownloadingUpdate = true,
                     downloadProgressPct = 0,
-                    updateStatusMsg = "กำลังดาวน์โหลด APK เวอร์ชันใหม่..."
+                    updateStatusMsg = "กำลังดาวน์โหลดและตรวจสอบ SHA-256 ของ APK เวอร์ชันใหม่..."
                 )
             }
-            val result = appUpdater.downloadUpdateApk(url) { pct ->
+            val result = appUpdater.downloadUpdateApk(url, info.expectedSha256) { pct ->
                 _uiState.update { it.copy(downloadProgressPct = pct) }
             }
             result.onSuccess { file ->

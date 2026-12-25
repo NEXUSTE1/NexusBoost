@@ -4,6 +4,7 @@ build/
 app/build/
 tests_native/
 *.apk
+!releases/*.apk
 
 # Local SDK paths & private release signing keys (NEVER commit keys!)
 local.properties

@@ -11,9 +11,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 
 data class ReleaseUpdateInfo(
     val latestVersion: String,
@@ -21,6 +23,7 @@ data class ReleaseUpdateInfo(
     val hasUpdate: Boolean,
     val apkDownloadUrl: String?,
     val apkSizeBytes: Long,
+    val expectedSha256: String?,
     val releaseNotes: String,
     val releasePageUrl: String,
 )
@@ -31,21 +34,22 @@ sealed class UpdateCheckOutcome {
 }
 
 /**
- * Zero-dependency In-App OTA Updater powered by GitHub Releases (NEXUSTE1/NexusBoost).
- * Checks latest release, downloads signed APK with live progress, and launches Android's
- * official FileProvider Package Installer for clean in-place upgrades.
+ * Zero-dependency In-App OTA Updater powered by GitHub (NEXUSTE1/NexusBoost).
+ * Reads `releases/latest.json` directly from GitHub CDN (no API rate limit), verifies
+ * downloaded APK SHA-256 cryptographically, and launches Android FileProvider installer.
  */
 class AppUpdater(private val context: Context) {
 
     suspend fun checkForUpdate(): UpdateCheckOutcome = withContext(Dispatchers.IO) {
         var conn: HttpURLConnection? = null
         try {
-            val url = URL(GITHUB_LATEST_RELEASE_API)
+            val url = URL(GITHUB_MANIFEST_URL)
             conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 10_000
                 readTimeout = 10_000
-                setRequestProperty("Accept", "application/vnd.github+json")
+                useCaches = false
+                setRequestProperty("Cache-Control", "no-cache")
                 setRequestProperty("User-Agent", "NexusBoost-Android/${BuildConfig.VERSION_NAME}")
             }
             val code = conn.responseCode
@@ -54,37 +58,28 @@ class AppUpdater(private val context: Context) {
             }
             val body = conn.inputStream.bufferedReader().use { it.readText() }
             val json = JSONObject(body)
-            val tag = json.optString("tag_name", "").removePrefix("v").trim()
-            val notes = json.optString("body", "").ifBlank { "ปรับปรุงความลื่นไหลและแก้ไขบัค" }
-            val htmlUrl = json.optString("html_url", GITHUB_RELEASES_WEB)
-
-            var apkUrl: String? = null
-            var apkSize = 0L
-            val assets = json.optJSONArray("assets")
-            if (assets != null) {
-                for (i in 0 until assets.length()) {
-                    val asset = assets.optJSONObject(i) ?: continue
-                    val name = asset.optString("name", "")
-                    if (name.endsWith(".apk", ignoreCase = true)) {
-                        apkUrl = asset.optString("browser_download_url", "").takeIf { it.isNotBlank() }
-                        apkSize = asset.optLong("size", 0L)
-                        break
-                    }
-                }
-            }
+            val remoteVer = json.optString("version", "").removePrefix("v").trim()
+            val remoteCode = json.optInt("versionCode", 0)
+            val apkUrl = json.optString("apkUrl", "").takeIf { it.isNotBlank() }
+            val apkSize = json.optLong("sizeBytes", 0L)
+            val sha256 = json.optString("sha256", "").lowercase().takeIf { it.length == 64 }
+            val notes = json.optString("releaseNotes", "").ifBlank { "ปรับปรุงความลื่นไหลและแก้ไขบัค" }
+            val pageUrl = json.optString("releasePageUrl", GITHUB_RELEASES_WEB)
 
             val current = BuildConfig.VERSION_NAME
-            val isNewer = compareVersions(tag, current) > 0
+            val isNewer = (compareVersions(remoteVer, current) > 0) ||
+                (remoteCode > BuildConfig.VERSION_CODE)
 
             UpdateCheckOutcome.Success(
                 ReleaseUpdateInfo(
-                    latestVersion = tag.ifBlank { current },
+                    latestVersion = remoteVer.ifBlank { current },
                     currentVersion = current,
                     hasUpdate = isNewer && apkUrl != null,
                     apkDownloadUrl = apkUrl,
                     apkSizeBytes = apkSize,
+                    expectedSha256 = sha256,
                     releaseNotes = notes,
-                    releasePageUrl = htmlUrl,
+                    releasePageUrl = pageUrl,
                 )
             )
         } catch (e: Throwable) {
@@ -96,6 +91,7 @@ class AppUpdater(private val context: Context) {
 
     suspend fun downloadUpdateApk(
         downloadUrl: String,
+        expectedSha256: String? = null,
         onProgress: (Int) -> Unit
     ): Result<File> = withContext(Dispatchers.IO) {
         var conn: HttpURLConnection? = null
@@ -150,6 +146,15 @@ class AppUpdater(private val context: Context) {
                     output.flush()
                 }
             }
+
+            if (!expectedSha256.isNullOrBlank()) {
+                val actual = sha256File(outFile)
+                if (!actual.equals(expectedSha256, ignoreCase = true)) {
+                    outFile.delete()
+                    return@withContext Result.failure(SecurityException("SHA-256 mismatch"))
+                }
+            }
+
             onProgress(100)
             Result.success(outFile)
         } catch (e: Throwable) {
@@ -159,7 +164,19 @@ class AppUpdater(private val context: Context) {
         }
     }
 
-    /** Returns true if Android allows this app to launch the APK package installer directly. */
+    private fun sha256File(file: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        FileInputStream(file).use { fis ->
+            val buf = ByteArray(16 * 1024)
+            while (true) {
+                val n = fis.read(buf)
+                if (n <= 0) break
+                md.update(buf, 0, n)
+            }
+        }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
     fun canInstallPackages(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             context.packageManager.canRequestPackageInstalls()
@@ -200,10 +217,9 @@ class AppUpdater(private val context: Context) {
 
     companion object {
         const val GITHUB_REPO = "NEXUSTE1/NexusBoost"
-        const val GITHUB_LATEST_RELEASE_API = "https://api.github.com/repos/$GITHUB_REPO/releases/latest"
-        const val GITHUB_RELEASES_WEB = "https://github.com/$GITHUB_REPO/releases/latest"
+        const val GITHUB_MANIFEST_URL = "https://raw.githubusercontent.com/$GITHUB_REPO/main/releases/latest.json"
+        const val GITHUB_RELEASES_WEB = "https://github.com/$GITHUB_REPO/releases"
 
-        /** Semver comparator: returns >0 if remote > local, 0 if equal, <0 if remote < local. */
         fun compareVersions(remote: String, local: String): Int {
             val r = remote.removePrefix("v").split('.').map { it.toIntOrNull() ?: 0 }
             val l = local.removePrefix("v").split('.').map { it.toIntOrNull() ?: 0 }

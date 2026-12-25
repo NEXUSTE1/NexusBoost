@@ -161,7 +161,7 @@
                 android:visibility="gone" />
         </LinearLayout>
 
-        <!-- Automatic Game Launch Detection (Usage Access) Card -->
+        <!-- Automatic Game Launch Detection (Usage Access + Restricted Settings Helper) Card -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -173,7 +173,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="ตรวจจับการเปิดเกมอัตโนมัติ (Auto Game Detector)"
+                android:text="ตรวจจับเกมอัตโนมัติ &amp; วิธีปลดล็อก Android 13–16"
                 android:textColor="@color/nexus_text_primary"
                 android:textSize="14sp"
                 android:textStyle="bold" />
@@ -183,16 +183,28 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
+                android:lineSpacingExtra="2dp"
                 android:textColor="@color/nexus_text_secondary"
                 android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/btnUnlockRestrictedSettings"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_btn_outline"
+                android:text="1. เปิดหน้าข้อมูลแอป (แตะ ⋮ มุมขวาบน → อนุญาตการตั้งค่าที่จำกัด)"
+                android:textAllCaps="false"
+                android:textColor="@color/nexus_amber"
+                android:textSize="11sp" />
 
             <Button
                 android:id="@+id/btnGrantUsageAccess"
                 android:layout_width="match_parent"
                 android:layout_height="40dp"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="6dp"
                 android:background="@drawable/bg_btn_outline"
-                android:text="เปิดสิทธิ์ Usage Access เพื่อตรวจจับเกมอัตโนมัติ"
+                android:text="2. เปิดสิทธิ์ Usage Access (ตัวเลือกเสริม)"
                 android:textAllCaps="false"
                 android:textColor="@color/nexus_cyan"
                 android:textSize="12sp" />

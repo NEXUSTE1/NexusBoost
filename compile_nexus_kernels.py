@@ -208,6 +208,38 @@ def main():
     }
     print(f"[OK] game_overclock_governor.nx2 verified ({len(oc_cases)} cases)")
 
+    # 3c. continuous_oc_daemon.nx2
+    daemon_src = (SRC_DIR / 'continuous_oc_daemon.nx2').read_text()
+    daemon_cases = [
+        (0, 0, 0, 50, 3000, 330, 10000, 10000, [0] * 7),
+        (3, 1, 0, 45, 2500, 355, 7000, 11000, [0] * 7),   # Continuous lock without Usage Access!
+        (2, 1, 0, 60, 1500, 370, 9000, 12000, [0] * 7),
+        (3, 1, 1, 70, 1200, 450, 16000, 15000, [0] * 7),  # Thermal backoff
+        (2, 0, 1, 40, 3500, 340, 2000, 3000, [0] * 7),    # Cooldown not elapsed
+        (3, 1, 0, 50, 2000, 360, 8000, 10000, [0] * 3),   # Short output guard
+    ]
+    for _ in range(80):
+        daemon_cases.append((
+            rng.randint(0, 3),
+            rng.randint(0, 1),
+            rng.randint(0, 1),
+            rng.randint(0, 100),
+            rng.randint(200, 8000),
+            rng.randint(260, 490),
+            rng.randint(0, 30000),
+            rng.randint(0, 30000),
+            [0] * 7,
+        ))
+    c_daemon, meta_daemon = verify_nx2_differential(daemon_src, 'step_continuous_daemon', daemon_cases)
+    (CPP_GEN_DIR / 'nx_continuous_oc_daemon.c').write_text(c_daemon)
+    report['nx2_kernels']['continuous_oc_daemon'] = {
+        'entry': 'nx_step_continuous_daemon',
+        'differential_cases_passed': len(daemon_cases),
+        'wpo': meta_daemon['wpo'],
+        'codegen': meta_daemon['codegen'],
+    }
+    print(f"[OK] continuous_oc_daemon.nx2 verified ({len(daemon_cases)} cases)")
+
     # 4. cpu_telemetry_sum.nxi -> Android runtime package + ARM64 NEON + JNI C
     cpu_nxi = (SRC_DIR / 'cpu_telemetry_sum.nxi').read_text()
     pkg_cpu = android_runtime.build_package(

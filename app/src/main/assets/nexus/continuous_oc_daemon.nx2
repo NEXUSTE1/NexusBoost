@@ -1,0 +1,109 @@
+; Nexus v2.3.0 (NX2) — Continuous Autonomous Overclock & RAM Sweeper State Machine
+; Runs natively inside libnexus_opt.so on every Auto-Boost daemon tick.
+; Eliminates manual tapping by autonomously computing:
+;   - Adaptive sweep interval (ms)
+;   - Whether to trigger continuous RAM sweep now (even without Usage Access!)
+;   - Dynamic CPU floor % & GPU boost tier with thermal hysteresis guard
+;   - Whether to re-enforce hardware clocks against OEM power-daemon resets
+
+(fn daemon_clamp ((v i64) (lo i64) (hi i64)) i64
+  (ret (if (< v lo) lo (if (> v hi) hi v)))
+)
+
+; Inputs:
+;   oc_level: 0=Off, 1=Turbo, 2=GameOC, 3=Extreme
+;   continuous_lock: 1 if user enabled Continuous Always-On Game OC (bypasses Usage Access need)
+;   detected_game: 1 if UsageStats detected a foreground game
+;   mem_pressure: 0..100 (from memory_pressure.nx2)
+;   avail_ram_mb: current free RAM in MB
+;   temp_c_x10: device temp in 0.1 C
+;   elapsed_since_sweep_ms: milliseconds since last RAM sweep
+;   elapsed_since_clock_ms: milliseconds since last hardware clock reinforcement
+; out_cmd (len >= 7):
+;   [0] next_tick_ms (2500..10000) — adaptive daemon sleep interval
+;   [1] do_ram_sweep (1 = sweep non-whitelisted background processes now)
+;   [2] do_clock_enforce (1 = re-apply CPU/GPU/GameMode boost now)
+;   [3] target_cpu_floor_pct (30..95)
+;   [4] target_gpu_tier (0..2)
+;   [5] effective_active_mode (0=Idle, 1=AutoGuard, 2=ContinuousGameOC, 3=ThermalThrottleGuard)
+;   [6] aggressiveness_score (0..100)
+(fn step_continuous_daemon ((oc_level i64) (continuous_lock i64) (detected_game i64) (mem_pressure i64) (avail_ram_mb i64) (temp_c_x10 i64) (elapsed_since_sweep_ms i64) (elapsed_since_clock_ms i64) (out_cmd (arr i64))) i64
+  (if (< (len out_cmd) 7)
+    (ret 0)
+  )
+  (let lvl (daemon_clamp oc_level 0 3))
+  (let mp (daemon_clamp mem_pressure 0 100))
+  (let game_active (if (|| (== continuous_lock 1) (== detected_game 1)) 1 0))
+
+  ; Determine adaptive sweep interval & memory threshold based on OC level and game state
+  (let sweep_interval_ms 20000)
+  (let mem_thresh 65)
+  (let cpu_floor 35)
+  (let gpu_tier 0)
+  (let next_tick 7000)
+
+  (if (&& (== game_active 1) (> lvl 0))
+    ((if (== lvl 3)
+       ((set sweep_interval_ms 6000)
+        (set mem_thresh 30)
+        (set cpu_floor 92)
+        (set gpu_tier 2)
+        (set next_tick 3000))
+       (if (== lvl 2)
+         ((set sweep_interval_ms 8000)
+          (set mem_thresh 38)
+          (set cpu_floor 80)
+          (set gpu_tier 2)
+          (set next_tick 3500))
+         ((set sweep_interval_ms 12000)
+          (set mem_thresh 48)
+          (set cpu_floor 60)
+          (set gpu_tier 1)
+          (set next_tick 4500))
+       )
+     ))
+    ((if (> lvl 0)
+       ((set sweep_interval_ms 18000)
+        (set mem_thresh 58)
+        (set cpu_floor 50)
+        (set gpu_tier 1)
+        (set next_tick 6000))
+     ))
+  )
+
+  ; Thermal protection: smoothly back off if SoC gets hot (>= 41.5 C)
+  (let mode (if (== lvl 0) 0 (if (== game_active 1) 2 1)))
+  (if (>= temp_c_x10 445)
+    ((set cpu_floor 40)
+     (set gpu_tier 0)
+     (set sweep_interval_ms 15000)
+     (set next_tick 5000)
+     (set mode 3))
+    (if (>= temp_c_x10 415)
+      ((set cpu_floor (daemon_clamp (- cpu_floor 18) 45 72))
+       (set gpu_tier (if (> gpu_tier 1) 1 gpu_tier))
+       (set mode 3))
+    )
+  )
+
+  ; Decide continuous RAM sweep:
+  ; Trigger if interval elapsed AND (pressure >= threshold OR avail RAM < 1800 MB OR Extreme continuous lock)
+  (let low_ram (if (&& (> avail_ram_mb 0) (< avail_ram_mb 1800)) 1 0))
+  (let force_extreme (if (&& (== game_active 1) (== lvl 3)) 1 0))
+  (let need_sweep (if (|| (>= mp mem_thresh) (|| (== low_ram 1) (== force_extreme 1))) 1 0))
+  (let do_sweep (if (&& (> lvl 0) (&& (== need_sweep 1) (>= elapsed_since_sweep_ms sweep_interval_ms))) 1 0))
+
+  ; Re-enforce CPU/GPU/GameMode hardware locks periodically (every 10s) against OEM daemon resets
+  (let do_clock (if (&& (> lvl 0) (&& (== game_active 1) (>= elapsed_since_clock_ms 10000))) 1 0))
+
+  (let aggr (if (== lvl 0) 0 (daemon_clamp (+ (/ (* cpu_floor 60) 100) (+ (* gpu_tier 18) (if (== game_active 1) 14 0))) 0 100)))
+
+  (aset out_cmd 0 next_tick)
+  (aset out_cmd 1 do_sweep)
+  (aset out_cmd 2 do_clock)
+  (aset out_cmd 3 cpu_floor)
+  (aset out_cmd 4 gpu_tier)
+  (aset out_cmd 5 mode)
+  (aset out_cmd 6 aggr)
+  (ret aggr)
+)

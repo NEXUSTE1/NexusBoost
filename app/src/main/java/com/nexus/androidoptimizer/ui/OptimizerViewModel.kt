@@ -47,6 +47,7 @@ data class OptimizerUiState(
     val overclockPlan: GameOverclockPlan = GameOverclockPlan(78, 2, 85, false, true, false, 90),
     val selectedMode: PerformanceMode = PerformanceMode.SMOOTH,
     val autoBoostEnabled: Boolean = false,
+    val continuousGameOcLock: Boolean = true,
     val autoStartOnBoot: Boolean = true,
     val autoBoostLive: AutoBoostLiveStatus = AutoBoostLiveStatus(),
     val selectedOcTier: OverclockTier = OverclockTier.OVERCLOCK,
@@ -64,7 +65,7 @@ data class OptimizerUiState(
     val benchmarkResult: NativeBenchmarkResult? = null,
     val engineInfo: String = NexusNative.engineInfo(),
     val verificationReportJson: String = "",
-    val selectedSourceFile: String = "game_overclock_governor.nx2",
+    val selectedSourceFile: String = "continuous_oc_daemon.nx2",
     val selectedSourceCode: String = "",
     // In-App OTA Updater state
     val isCheckingUpdate: Boolean = false,
@@ -86,6 +87,7 @@ class OptimizerViewModel(application: Application) : AndroidViewModel(applicatio
         OptimizerUiState(
             selectedMode = optimizerEngine.getSelectedMode(),
             autoBoostEnabled = ocEngine.isAutoBoostEnabled(),
+            continuousGameOcLock = ocEngine.isContinuousGameOcLock(),
             autoStartOnBoot = ocEngine.isAutoStartOnBoot(),
             selectedOcTier = ocEngine.getOverclockTier(),
             hasUsageStatsAccess = ocEngine.hasUsageStatsPermission(),
@@ -111,7 +113,7 @@ class OptimizerViewModel(application: Application) : AndroidViewModel(applicatio
         loadManagedApps()
         loadInstalledGames()
         loadNexusAssetMetadata()
-        loadNexusSource("game_overclock_governor.nx2")
+        loadNexusSource("continuous_oc_daemon.nx2")
         // Sync running state if user left Auto-Boost ON
         if (ocEngine.isAutoBoostEnabled() && !NexusAutoBoostService.liveStatus.value.running) {
             try {
@@ -202,6 +204,11 @@ class OptimizerViewModel(application: Application) : AndroidViewModel(applicatio
     fun setAutoStartOnBoot(enabled: Boolean) {
         ocEngine.setAutoStartOnBoot(enabled)
         _uiState.update { it.copy(autoStartOnBoot = enabled) }
+    }
+
+    fun setContinuousGameOcLock(enabled: Boolean) {
+        ocEngine.setContinuousGameOcLock(enabled)
+        _uiState.update { it.copy(continuousGameOcLock = enabled) }
     }
 
     fun selectOverclockTier(tier: OverclockTier) {

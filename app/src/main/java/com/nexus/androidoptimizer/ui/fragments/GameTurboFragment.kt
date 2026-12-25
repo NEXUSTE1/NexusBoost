@@ -59,6 +59,19 @@ class GameTurboFragment : Fragment() {
             viewModel.restoreOverclockClocks()
         }
 
+        binding.btnUnlockRestrictedSettings.setOnClickListener {
+            try {
+                startActivity(viewModel.ocEngine.createAppInfoSettingsIntent())
+                Toast.makeText(
+                    requireContext(),
+                    "แตะจุด 3 จุด (⋮) มุมขวาบน → เลือก 'อนุญาตการตั้งค่าที่จำกัด' แล้วกลับมาเปิด Usage Access",
+                    Toast.LENGTH_LONG
+                ).show()
+            } catch (_: Throwable) {
+                Toast.makeText(requireContext(), "ไม่สามารถเปิดหน้าข้อมูลแอปได้", Toast.LENGTH_SHORT).show()
+            }
+        }
+
         binding.btnGrantUsageAccess.setOnClickListener {
             try {
                 startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
@@ -100,7 +113,7 @@ class GameTurboFragment : Fragment() {
         val rootMode = if (state.privilegeStatus?.hasRootAccess == true) {
             "ROOT KERNEL OC (ควบคุม CPU/GPU sysfs โดยตรง)"
         } else {
-            "NON-ROOT TURBO + Android 12–16 ADB Game OC"
+            "NON-ROOT CONTINUOUS TURBO + Android 12–16 ADB Game OC"
         }
         binding.tvOcModeBanner.text = "โหมดอุปกรณ์: $rootMode"
         binding.tvOcTargets.text = buildString {
@@ -128,12 +141,14 @@ class GameTurboFragment : Fragment() {
         }
 
         if (state.hasUsageStatsAccess) {
-            binding.tvUsageAccessStatus.text = "✓ อนุญาต Usage Access แล้ว — เมื่อเปิดสวิตช์ 'ทำงานอัตโนมัติ' แอปจะเร่งเกมให้อัตโนมัติทันทีที่เข้าเกม"
+            binding.tvUsageAccessStatus.text = "✓ อนุญาต Usage Access แล้ว — แอปตรวจจับการเปิด/ปิดเกมอัตโนมัติได้เต็มรูปแบบ"
             binding.tvUsageAccessStatus.setTextColor(ContextCompat.getColor(requireContext(), R.color.nexus_emerald))
+            binding.btnUnlockRestrictedSettings.visibility = View.GONE
             binding.btnGrantUsageAccess.visibility = View.GONE
         } else {
-            binding.tvUsageAccessStatus.text = "ยังไม่ได้อนุญาต Usage Access — กดปุ่มด้านล่างเพื่อให้ Auto-Boost ตรวจจับการเปิดเกมได้อัตโนมัติ"
-            binding.tvUsageAccessStatus.setTextColor(ContextCompat.getColor(requireContext(), R.color.nexus_amber))
+            binding.tvUsageAccessStatus.text = "✓ โหมด 'ล็อก Overclock เกมต่อเนื่อง' ในแดชบอร์ดทำงานอัตโนมัติใน Roblox ได้เลยโดยไม่ต้องใช้สิทธิ์นี้!\n(หากต้องการเปิด Usage Access เพิ่มเติมบน Android 13–16 ให้กดปุ่ม 1 → แตะ ⋮ มุมขวาบน → อนุญาตการตั้งค่าที่จำกัด แล้วค่อยกดปุ่ม 2)"
+            binding.tvUsageAccessStatus.setTextColor(ContextCompat.getColor(requireContext(), R.color.nexus_emerald))
+            binding.btnUnlockRestrictedSettings.visibility = View.VISIBLE
             binding.btnGrantUsageAccess.visibility = View.VISIBLE
         }
 

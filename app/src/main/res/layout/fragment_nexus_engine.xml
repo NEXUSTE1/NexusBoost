@@ -105,7 +105,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Nexus v2.2.0 Native Compiler Runtime"
+                android:text="Nexus v2.3.0 Native Compiler Runtime"
                 android:textColor="@color/nexus_emerald"
                 android:textSize="15sp"
                 android:textStyle="bold" />
@@ -124,7 +124,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:lineSpacingExtra="3dp"
-                android:text="• NX2 Typed IR + BCE: game_overclock_governor.nx2, frame_analyzer.nx2, memory_pressure.nx2, thermal_governor.nx2\n• NXI ARM64 NEON + JNI: cpu_telemetry_sum.nxi (40 B stackless NEON)\n• Z3 Formal Machine-Code Proof: score_mixer.nxi (ARM64 88 B = PROVED)\n• OS Primitives: 64B Lock-Free SPSC NexusRing + O(1) TZCNT PMM"
+                android:text="• NX2 Typed IR + BCE (5 Kernels): continuous_oc_daemon.nx2, game_overclock_governor.nx2, frame_analyzer.nx2, memory_pressure.nx2, thermal_governor.nx2\n• NXI ARM64 NEON + JNI: cpu_telemetry_sum.nxi (40 B stackless NEON)\n• Z3 Formal Machine-Code Proof: score_mixer.nxi (ARM64 88 B = PROVED)\n• OS Primitives: 64B Lock-Free SPSC NexusRing + O(1) TZCNT PMM"
                 android:textColor="@color/nexus_text_secondary"
                 android:textSize="12sp" />
 
@@ -179,6 +179,18 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/chipSrcDaemon"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:layout_marginEnd="6dp"
+                        android:background="@drawable/bg_chip"
+                        android:gravity="center"
+                        android:paddingHorizontal="12dp"
+                        android:text="continuous_oc_daemon.nx2"
+                        android:textColor="@color/nexus_text_primary"
+                        android:textSize="12sp" />
 
                     <TextView
                         android:id="@+id/chipSrcOc"

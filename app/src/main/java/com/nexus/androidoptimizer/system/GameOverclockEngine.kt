@@ -69,6 +69,20 @@ class GameOverclockEngine(private val context: Context) {
         prefs.edit().putBoolean(KEY_AUTO_BOOT, enabled).apply()
     }
 
+    /** Continuous Always-On Game OC Lock (default TRUE): keeps boosting in games even without Usage Access. */
+    fun isContinuousGameOcLock(): Boolean = prefs.getBoolean(KEY_CONTINUOUS_LOCK, true)
+
+    fun setContinuousGameOcLock(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_CONTINUOUS_LOCK, enabled).apply()
+    }
+
+    fun createAppInfoSettingsIntent(): Intent {
+        return Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = android.net.Uri.parse("package:${context.packageName}")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    }
+
     fun getOverclockTier(): OverclockTier =
         OverclockTier.fromLevel(prefs.getInt(KEY_OC_LEVEL, OverclockTier.OVERCLOCK.level))
 
@@ -378,6 +392,7 @@ class GameOverclockEngine(private val context: Context) {
     companion object {
         private const val KEY_AUTO_BOOST_ENABLED = "auto_boost_enabled"
         private const val KEY_AUTO_BOOT = "auto_start_boot"
+        private const val KEY_CONTINUOUS_LOCK = "continuous_game_oc_lock"
         private const val KEY_OC_LEVEL = "oc_level"
         private const val KEY_PINNED_GAMES = "pinned_games"
         private const val KEY_BACKUP_CPU_GOV = "backup_cpu_gov"

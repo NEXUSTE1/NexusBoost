@@ -61,6 +61,7 @@ class NexusEngineFragment : Fragment() {
         }
 
         val sourceChips = listOf(
+            "continuous_oc_daemon.nx2" to binding.chipSrcDaemon,
             "game_overclock_governor.nx2" to binding.chipSrcOc,
             "frame_analyzer.nx2" to binding.chipSrcFrame,
             "memory_pressure.nx2" to binding.chipSrcMem,

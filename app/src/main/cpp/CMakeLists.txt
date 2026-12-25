@@ -9,6 +9,7 @@ add_library(nexus_opt SHARED
     generated/nx_memory_pressure.c
     generated/nx_thermal_governor.c
     generated/nx_game_overclock_governor.c
+    generated/nx_continuous_oc_daemon.c
     generated/nx_os_primitives.c
     nx_nxi_wrappers.c
     nexus_android_bridge.c

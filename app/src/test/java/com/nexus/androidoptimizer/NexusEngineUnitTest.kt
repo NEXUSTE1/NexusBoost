@@ -148,6 +148,42 @@ class NexusEngineUnitTest {
     }
 
     @Test
+    fun continuousDaemonRunsWithoutUsageAccessAndBacksOffWhenHot() {
+        // Even with detectedGame=false (Usage Access restricted), continuousLock=true keeps Extreme OC active!
+        val cont = NexusNative.stepContinuousDaemon(
+            ocLevel = OverclockTier.EXTREME.level,
+            continuousLock = true,
+            detectedGame = false,
+            memPressure = 45,
+            availRamMb = 2400L,
+            tempCx10 = 360,
+            elapsedSweepMs = 7_000L,
+            elapsedClockMs = 11_000L
+        )
+        assertEquals(2, cont.activeMode)
+        assertTrue(cont.doRamSweep)
+        assertTrue(cont.doClockEnforce)
+        assertEquals(92, cont.targetCpuFloorPct)
+        assertEquals(3000L, cont.nextTickMs)
+
+        // When overheating (>= 44.5C), Nexus NX2 backs off smoothly to ThermalThrottleGuard (mode 3)
+        val hot = NexusNative.stepContinuousDaemon(
+            ocLevel = OverclockTier.EXTREME.level,
+            continuousLock = true,
+            detectedGame = false,
+            memPressure = 60,
+            availRamMb = 2000L,
+            tempCx10 = 450,
+            elapsedSweepMs = 8_000L,
+            elapsedClockMs = 12_000L
+        )
+        assertEquals(3, hot.activeMode)
+        assertEquals(40, hot.targetCpuFloorPct)
+        assertEquals(0, hot.targetGpuTier)
+        assertFalse(hot.doRamSweep) // waits 15s cooldown when hot
+    }
+
+    @Test
     fun appUpdaterComparesSemverCorrectly() {
         assertTrue(AppUpdater.compareVersions("2.3.0", "2.2.0") > 0)
         assertTrue(AppUpdater.compareVersions("v2.2.1", "2.2.0") > 0)

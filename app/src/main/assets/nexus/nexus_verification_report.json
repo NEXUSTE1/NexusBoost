@@ -63,6 +63,21 @@
         "parallel_loops_emitted": 0,
         "strict_fp_seq_reductions": 0
       }
+    },
+    "continuous_oc_daemon": {
+      "entry": "nx_step_continuous_daemon",
+      "differential_cases_passed": 86,
+      "wpo": {
+        "inlined_calls": 2,
+        "dead_functions_eliminated": []
+      },
+      "codegen": {
+        "bce_eliminated": 0,
+        "bce_kept": 7,
+        "simd_loops_emitted": 0,
+        "parallel_loops_emitted": 0,
+        "strict_fp_seq_reductions": 0
+      }
     }
   },
   "nxi_kernels": {

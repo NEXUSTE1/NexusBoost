@@ -13,11 +13,8 @@
 #endif
 static inline int64_t nx_chk(int64_t i, int64_t n) { if ((uint64_t)i >= (uint64_t)n) abort(); return i; }
 
-int64_t nx_frame_clamp(int64_t v, int64_t lo, int64_t hi);
 int64_t nx_analyze_frames(int64_t *restrict frame_us, int64_t frame_us_len, int64_t budget_us, int64_t *restrict out_stats, int64_t out_stats_len);
-NX_EXPORT int64_t nx_frame_clamp(int64_t v, int64_t lo, int64_t hi) {
-    return (((v < lo)) ? (lo) : ((((v > hi)) ? (hi) : (v))));
-}
+int64_t nx_frame_clamp(int64_t v, int64_t lo, int64_t hi);
 NX_EXPORT int64_t nx_analyze_frames(int64_t *restrict frame_us, int64_t frame_us_len, int64_t budget_us, int64_t *restrict out_stats, int64_t out_stats_len) {
     int64_t n = frame_us_len;
     int64_t out_n = out_stats_len;
@@ -87,4 +84,7 @@ NX_EXPORT int64_t nx_analyze_frames(int64_t *restrict frame_us, int64_t frame_us
     out_stats[nx_chk(6, out_stats_len)] = eff_fps_x10;
     out_stats[nx_chk(7, out_stats_len)] = avg_jitter;
     return score;
+}
+NX_EXPORT int64_t nx_frame_clamp(int64_t v, int64_t lo, int64_t hi) {
+    return (((v < lo)) ? (lo) : ((((v > hi)) ? (hi) : (v))));
 }

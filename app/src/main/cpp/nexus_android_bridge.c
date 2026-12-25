@@ -42,6 +42,13 @@ extern int64_t nx_compute_game_overclock(int64_t oc_level, int64_t in_game,
                                          int64_t temp_c_x10, int64_t battery_pct,
                                          int64_t *out_ctrl, int64_t out_ctrl_len);
 
+extern int64_t nx_step_continuous_daemon(int64_t oc_level, int64_t continuous_lock,
+                                         int64_t detected_game, int64_t mem_pressure,
+                                         int64_t avail_ram_mb, int64_t temp_c_x10,
+                                         int64_t elapsed_since_sweep_ms,
+                                         int64_t elapsed_since_clock_ms,
+                                         int64_t *out_cmd, int64_t out_cmd_len);
+
 /* Extern declarations of Nexus NXI compiled functions */
 extern void nexus_cpu_sum_run(const uint64_t *in, uint64_t *out);
 extern void nexus_score_mixer_run(const uint64_t *in, uint64_t *out);
@@ -319,7 +326,7 @@ Java_com_nexus_androidoptimizer_nexus_NexusNative_nativeGetEngineInfo(JNIEnv *en
     char buf[256];
     long page_sz = sysconf(_SC_PAGESIZE);
     snprintf(buf, sizeof(buf),
-             "Nexus v2.2.0 Native Engine | ABI=%s | Page=%ldB | NX2-OC/BCE + NXI-NEON/Z3 + OS-LockFreeRing",
+             "Nexus v2.3.0 Native Engine | ABI=%s | Page=%ldB | NX2-ContinuousOC + NXI-NEON/Z3 + OS-LockFreeRing",
              current_abi(), page_sz);
     return (*env)->NewStringUTF(env, buf);
 }
@@ -339,6 +346,25 @@ Java_com_nexus_androidoptimizer_nexus_NexusNative_nativeComputeGameOverclock(
         out_buf, 7);
     (*env)->SetLongArrayRegion(env, outCtrl, 0, 7, (const jlong *)out_buf);
     return (jlong)boost;
+}
+
+JNIEXPORT jlong JNICALL
+Java_com_nexus_androidoptimizer_nexus_NexusNative_nativeStepContinuousDaemon(
+    JNIEnv *env, jclass clazz,
+    jlong ocLevel, jlong continuousLock, jlong detectedGame,
+    jlong memPressure, jlong availRamMb, jlong tempCx10,
+    jlong elapsedSweepMs, jlong elapsedClockMs,
+    jlongArray outCmd) {
+    (void)clazz;
+    if (!outCmd || (*env)->GetArrayLength(env, outCmd) < 7) return 0;
+    int64_t out_buf[7] = {0};
+    int64_t aggr = nx_step_continuous_daemon(
+        (int64_t)ocLevel, (int64_t)continuousLock, (int64_t)detectedGame,
+        (int64_t)memPressure, (int64_t)availRamMb, (int64_t)tempCx10,
+        (int64_t)elapsedSweepMs, (int64_t)elapsedClockMs,
+        out_buf, 7);
+    (*env)->SetLongArrayRegion(env, outCmd, 0, 7, (const jlong *)out_buf);
+    return (jlong)aggr;
 }
 
 JNIEXPORT jlong JNICALL

@@ -1,9 +1,9 @@
 {
-  "version": "2.2.0",
-  "versionCode": 220,
-  "apkUrl": "https://raw.githubusercontent.com/NEXUSTE1/NexusBoost/main/releases/NexusBoost-v2.2.0-release.apk",
-  "sha256": "6c4bbaecb8062130651e6b623f752164c5e2761f8af475e7a673289088e12b1e",
-  "sizeBytes": 521410,
-  "releasePageUrl": "https://github.com/NEXUSTE1/NexusBoost/releases/tag/v2.2.0",
-  "releaseNotes": "• ปุ่มสวิตช์เปิด-ปิดการทำงานอัตโนมัติ (Auto-Boost Foreground Service + Auto-Start)\n• Nexus NX2 Game Overclock Governor 4 ระดับ + ระบบคุมความร้อนอัตโนมัติ\n• ตัวตรวจจับการเปิดเกมอัตโนมัติ (Usage Access) + Game Turbo Launcher\n• รองรับทั้ง Root Kernel CPU/GPU OC และคำสั่ง Android 12-16 Official Game Mode / Fixed-Perf / GPU Downscale 0.85x สำหรับเครื่องไม่ Root\n• ระบบตรวจสอบและอัปเดตเวอร์ชันใหม่ภายในแอป (In-App OTA Updater พร้อมตรวจ SHA-256)"
+  "version": "2.3.0",
+  "versionCode": 230,
+  "apkUrl": "https://raw.githubusercontent.com/NEXUSTE1/NexusBoost/main/releases/NexusBoost-v2.3.0-release.apk",
+  "sha256": "60e534bbd4e432f81254fc68a85dadaf8f0a3982539cd2fdbf3d0c5f3888e30d",
+  "sizeBytes": 525083,
+  "releasePageUrl": "https://github.com/NEXUSTE1/NexusBoost/releases/tag/v2.3.0",
+  "releaseNotes": "• ใหม่! Nexus NX2 Continuous OC Daemon (continuous_oc_daemon.nx2): โหมด 'ล็อก Overclock เกมต่อเนื่อง' ทำงานอัตโนมัติใน Roblox และทุกเกมโดยไม่ต้องกดมือซ้ำและไม่ต้องใช้ Usage Access!\n• แก้ปัญหา Android 13–16 Restricted Settings (การตั้งค่าที่จำกัด) พร้อมปุ่มทางลัดเปิดหน้าข้อมูลแอป 1 แตะ\n• เพิ่มปุ่ม 'เร่งทันที / ปิด' บนแถบแจ้งเตือนขณะเล่นเกม พร้อมนับ RAM ที่คืนสะสมแบบเรียลไทม์\n• คงระบบ Thermal Guard ลดความร้อนอัตโนมัติไม่ให้เฟรมตกหนัก"
 }

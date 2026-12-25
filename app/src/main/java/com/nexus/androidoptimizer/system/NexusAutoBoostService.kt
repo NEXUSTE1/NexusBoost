@@ -25,21 +25,25 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 data class AutoBoostLiveStatus(
     val running: Boolean = false,
+    val continuousGameOcActive: Boolean = false,
     val activeGamePkg: String? = null,
     val lastActionTh: String = "ปิดการทำงานอัตโนมัติ",
     val boostCyclesCompleted: Int = 0,
+    val totalRamFreedMb: Long = 0L,
     val cpuFloorPct: Int = 30,
     val thermalGuardActive: Boolean = false,
 )
 
 /**
- * Persistent Foreground Service powering the Master ON/OFF Automatic Booster & Game Overclock Guard.
- * Runs Nexus NX2 kernels (`memory_pressure.nx2`, `game_overclock_governor.nx2`) in a low-overhead
- * background loop, auto-detects launched games via UsageStatsManager, sweeps background RAM hogs
- * only when needed, applies/restores hardware boost cleanly, and stops with zero leaks on OFF.
+ * Persistent Foreground Service driven on every tick by Nexus NX2 (`continuous_oc_daemon.nx2`
+ * compiled into `libnexus_opt.so`).
+ *
+ * Works CONTINUOUSLY in Roblox & all games EVEN WITHOUT Usage Access (bypassing Android 13-16
+ * Restricted Settings block) when Continuous Game OC Lock is enabled (default ON!).
  */
 class NexusAutoBoostService : Service() {
 
@@ -51,8 +55,10 @@ class NexusAutoBoostService : Service() {
     private lateinit var ocEngine: GameOverclockEngine
 
     private var lastAppliedGamePkg: String? = null
-    private var lastTrimTimestampMs: Long = 0L
+    private var lastSweepMs: Long = 0L
+    private var lastClockMs: Long = 0L
     private var boostCycles: Int = 0
+    private var totalRamFreedMb: Long = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -64,14 +70,24 @@ class NexusAutoBoostService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            ocEngine.setAutoBoostEnabled(false)
-            shutdownCleanly()
-            return START_NOT_STICKY
+        when (intent?.action) {
+            ACTION_STOP -> {
+                ocEngine.setAutoBoostEnabled(false)
+                shutdownCleanly()
+                return START_NOT_STICKY
+            }
+            ACTION_BOOST_NOW -> {
+                // Force immediate sweep on next tick without blocking UI
+                lastSweepMs = 0L
+                lastClockMs = 0L
+            }
         }
 
         ocEngine.setAutoBoostEnabled(true)
-        val notif = buildNotification("Nexus Auto-Boost เปิดทำงาน", "กำลังเฝ้าคุม RAM, เฟรมเรต และเกมอัตโนมัติ")
+        val notif = buildNotification(
+            "Nexus Continuous OC เปิดทำงาน",
+            "กำลังรัน Nexus NX2 Daemon คุมเกมและ RAM ต่อเนื่องอัตโนมัติ"
+        )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
@@ -86,84 +102,105 @@ class NexusAutoBoostService : Service() {
         if (monitorJob?.isActive == true) return
         _liveStatus.value = AutoBoostLiveStatus(
             running = true,
-            lastActionTh = "เปิดทำงานอัตโนมัติแล้ว (Nexus NX2 Governor Active)"
+            continuousGameOcActive = ocEngine.isContinuousGameOcLock(),
+            lastActionTh = "เริ่มทำงานต่อเนื่องแล้ว (Nexus NX2 Continuous Daemon)"
         )
 
         monitorJob = serviceScope.launch {
             while (isActive && ocEngine.isAutoBoostEnabled()) {
+                var sleepMs = 4000L
                 try {
+                    val now = System.currentTimeMillis()
                     val snap = telemetryReader.readSnapshot()
                     val mem = NexusNative.classifyMemory(
                         snap.totalRamKb, snap.availRamKb, snap.cachedRamKb,
                         snap.swapTotalKb, snap.swapFreeKb, snap.lowMemThresholdKb
                     )
+                    val availMb = snap.availRamKb / 1024L
+                    val continuousLock = ocEngine.isContinuousGameOcLock()
                     val fgPkg = ocEngine.detectForegroundPackage()
-                    val inGame = fgPkg != null && ocEngine.isKnownGamePackage(fgPkg)
+                    val detectedGame = fgPkg != null && ocEngine.isKnownGamePackage(fgPkg)
                     val tier = ocEngine.getOverclockTier()
+                    val effectiveTier = if (tier == OverclockTier.OFF && continuousLock) OverclockTier.OVERCLOCK else tier
                     val priv = optimizerEngine.checkPrivileges()
 
-                    // Evaluate Nexus NX2 Game Overclock Governor!
-                    val plan = NexusNative.computeGameOverclock(
-                        ocLevel = tier.level,
-                        inGame = inGame,
-                        frameScore = 82, // conservative background estimate when overlay inactive
-                        memPressure = mem.compositePressure,
-                        tempCx10 = (snap.tempCelsius * 10f).toInt(),
-                        batteryPct = snap.batteryPct,
-                    )
+                    val elapsedSweep = if (lastSweepMs == 0L) 60_000L else (now - lastSweepMs)
+                    val elapsedClock = if (lastClockMs == 0L) 60_000L else (now - lastClockMs)
 
-                    var actionText = if (inGame) {
-                        "กำลังเร่งประสิทธิภาพเกม: $fgPkg (CPU Floor ${plan.targetCpuMinPct}%)"
-                    } else {
-                        "เฝ้าระวังอัตโนมัติ • RAM ${mem.ramUsedPct}% • ${String.format(java.util.Locale.US, "%.1f°C", snap.tempCelsius)}"
+                    // Native Nexus NX2 Continuous Daemon State Machine (continuous_oc_daemon.nx2)
+                    val decision = NexusNative.stepContinuousDaemon(
+                        ocLevel = effectiveTier.level,
+                        continuousLock = continuousLock,
+                        detectedGame = detectedGame,
+                        memPressure = mem.compositePressure,
+                        availRamMb = availMb,
+                        tempCx10 = (snap.tempCelsius * 10f).toInt(),
+                        elapsedSweepMs = elapsedSweep,
+                        elapsedClockMs = elapsedClock,
+                    )
+                    sleepMs = decision.nextTickMs
+
+                    val activeGamePkg = if (detectedGame) fgPkg else null
+                    val gameModeActive = decision.activeMode == 2 || decision.activeMode == 3
+                    var statusLine = buildString {
+                        append(if (decision.activeMode == 3) "Thermal Guard" else if (continuousLock) "Continuous OC" else "Auto Guard")
+                        append(" • RAM ว่าง ${availMb}MB (${mem.ramUsedPct}%) • ${String.format(Locale.US, "%.1f°C", snap.tempCelsius)}")
                     }
 
-                    // 1. Apply Game Overclock whenever a game enters foreground (or tier > 0 in game)
-                    if (inGame && fgPkg != lastAppliedGamePkg) {
-                        lastAppliedGamePkg = fgPkg
-                        optimizerEngine.runSmartBoost(PerformanceMode.GAME)
-                        val ocRes = ocEngine.applyOverclockPlan(plan, fgPkg, snap.displayRefreshHz, priv)
-                        boostCycles++
-                        actionText = "⚡ ตรวจพบเกม $fgPkg: ${ocRes.summaryTh}"
-                    } else if (!inGame && lastAppliedGamePkg != null) {
-                        // Game closed -> safely restore hardware clocks!
-                        lastAppliedGamePkg = null
-                        ocEngine.restoreHardwareClocks(priv)
-                        actionText = "ออกจากเกมแล้ว • คืนค่าความเร็วปกติเพื่อประหยัดแบต"
-                    } else if (plan.shouldAutoTrimRam && (System.currentTimeMillis() - lastTrimTimestampMs) > 25_000L) {
-                        // Automatic periodic RAM sweep when NX2 detects high pressure
-                        lastTrimTimestampMs = System.currentTimeMillis()
+                    // 1. Continuous Automatic RAM & Background Process Sweeper (zero manual tapping!)
+                    if (decision.doRamSweep || (detectedGame && fgPkg != lastAppliedGamePkg)) {
+                        lastSweepMs = now
                         val rep = optimizerEngine.runSmartBoost(
-                            if (inGame) PerformanceMode.GAME else optimizerEngine.getSelectedMode()
+                            if (gameModeActive) PerformanceMode.GAME else optimizerEngine.getSelectedMode()
                         )
                         boostCycles++
-                        actionText = "Auto-Trim RAM (+${rep.ramFreedMb} MB) • แรงดัน ${rep.pressureAfter}%"
-                    } else if (plan.thermalGuardActive && inGame && priv.hasRootAccess) {
-                        // Re-apply stepped-down clocks smoothly when overheating
-                        ocEngine.applyOverclockPlan(plan, fgPkg, snap.displayRefreshHz, priv)
-                        actionText = "Thermal Guard ทำงาน (${String.format(java.util.Locale.US, "%.1f°C", snap.tempCelsius)}) ลดความร้อนกันเฟรมตก"
+                        totalRamFreedMb += rep.ramFreedMb
+                        statusLine = "⚡ Auto-Sweep #$boostCycles: ว่าง ${rep.ramAfterAvailMb}MB (+${rep.ramFreedMb}MB) • แอปที่เคลียร์ ${rep.backgroundAppsTrimmed}"
+                    }
+
+                    // 2. Continuous Clock / Game Mode Reinforcement (defeats OEM daemon resets!)
+                    if (decision.doClockEnforce || (detectedGame && fgPkg != lastAppliedGamePkg)) {
+                        lastClockMs = now
+                        lastAppliedGamePkg = activeGamePkg
+                        val plan = NexusNative.computeGameOverclock(
+                            ocLevel = effectiveTier.level,
+                            inGame = gameModeActive,
+                            frameScore = 78,
+                            memPressure = mem.compositePressure,
+                            tempCx10 = (snap.tempCelsius * 10f).toInt(),
+                            batteryPct = snap.batteryPct,
+                        )
+                        val ocRes = ocEngine.applyOverclockPlan(plan, activeGamePkg, snap.displayRefreshHz, priv)
+                        if (ocRes.appliedKernelLevel) {
+                            statusLine = "🔥 Kernel OC ล็อกต่อเนื่อง: CPU ${decision.targetCpuFloorPct}% • GPU T${decision.targetGpuTier} • ${String.format(Locale.US, "%.1f°C", snap.tempCelsius)}"
+                        }
+                    } else if (!gameModeActive && lastAppliedGamePkg != null) {
+                        lastAppliedGamePkg = null
+                        ocEngine.restoreHardwareClocks(priv)
+                        statusLine = "ออกจากเกมแล้ว • คืนค่าความเร็วปกติเพื่อประหยัดแบต"
                     }
 
                     _liveStatus.value = AutoBoostLiveStatus(
                         running = true,
-                        activeGamePkg = if (inGame) fgPkg else null,
-                        lastActionTh = actionText,
+                        continuousGameOcActive = gameModeActive,
+                        activeGamePkg = activeGamePkg,
+                        lastActionTh = statusLine,
                         boostCyclesCompleted = boostCycles,
-                        cpuFloorPct = plan.targetCpuMinPct,
-                        thermalGuardActive = plan.thermalGuardActive,
+                        totalRamFreedMb = totalRamFreedMb,
+                        cpuFloorPct = decision.targetCpuFloorPct,
+                        thermalGuardActive = decision.activeMode == 3,
                     )
 
-                    val title = if (inGame) {
-                        "Nexus Game OC Active (${tier.labelTh})"
-                    } else {
-                        "Nexus Auto-Boost กำลังทำงาน (${tier.labelTh})"
+                    val notifTitle = when (decision.activeMode) {
+                        3 -> "Nexus Thermal Guard (${String.format(Locale.US, "%.1f°C", snap.tempCelsius)})"
+                        2 -> "Nexus Continuous Game OC (${effectiveTier.labelTh}) • #$boostCycles"
+                        else -> "Nexus Auto-Boost เปิดทำงาน • #$boostCycles"
                     }
-                    updateNotification(title, actionText)
+                    updateNotification(notifTitle, statusLine)
                 } catch (_: Throwable) {
                 }
 
-                // Faster polling (4s) while gaming or high tier, gentler (8s) when idle to save battery
-                delay(if (lastAppliedGamePkg != null) 4_000L else 8_000L)
+                delay(sleepMs)
             }
         }
     }
@@ -179,6 +216,7 @@ class NexusAutoBoostService : Service() {
             } finally {
                 _liveStatus.value = AutoBoostLiveStatus(
                     running = false,
+                    continuousGameOcActive = false,
                     lastActionTh = "ปิดการทำงานอัตโนมัติแล้ว (คืนค่า OS ปกติ)"
                 )
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -189,7 +227,7 @@ class NexusAutoBoostService : Service() {
 
     override fun onDestroy() {
         monitorJob?.cancel()
-        _liveStatus.value = _liveStatus.value.copy(running = false)
+        _liveStatus.value = _liveStatus.value.copy(running = false, continuousGameOcActive = false)
         serviceScope.cancel()
         super.onDestroy()
     }
@@ -204,7 +242,7 @@ class NexusAutoBoostService : Service() {
                 "Nexus Auto-Boost Service",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "แสดงสถานะการทำงานอัตโนมัติของ Nexus Auto-Boost & Game Overclock"
+                description = "แสดงสถานะการทำงานต่อเนื่องของ Nexus Continuous Game OC"
                 setShowBadge(false)
             }
             nm.createNotificationChannel(channel)
@@ -217,6 +255,13 @@ class NexusAutoBoostService : Service() {
         }
         val openPending = PendingIntent.getActivity(
             this, 0, openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val boostNowIntent = Intent(this, NexusAutoBoostService::class.java).apply {
+            action = ACTION_BOOST_NOW
+        }
+        val boostNowPending = PendingIntent.getService(
+            this, 2, boostNowIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val stopIntent = Intent(this, NexusAutoBoostService::class.java).apply {
@@ -234,7 +279,8 @@ class NexusAutoBoostService : Service() {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(openPending)
-            .addAction(0, "ปิดการทำงาน", stopPending)
+            .addAction(0, "เร่งทันที", boostNowPending)
+            .addAction(0, "ปิด", stopPending)
             .build()
     }
 
@@ -250,6 +296,7 @@ class NexusAutoBoostService : Service() {
         private const val CHANNEL_ID = "nexus_autoboost_channel"
         private const val NOTIF_ID = 2201
         const val ACTION_START = "com.nexus.androidoptimizer.ACTION_START_AUTOBOOST"
+        const val ACTION_BOOST_NOW = "com.nexus.androidoptimizer.ACTION_BOOST_NOW"
         const val ACTION_STOP = "com.nexus.androidoptimizer.ACTION_STOP_AUTOBOOST"
 
         private val _liveStatus = MutableStateFlow(AutoBoostLiveStatus())

@@ -46,6 +46,16 @@ data class GameOverclockPlan(
     val effectiveBoostScore: Int,
 )
 
+data class ContinuousDaemonDecision(
+    val nextTickMs: Long,
+    val doRamSweep: Boolean,
+    val doClockEnforce: Boolean,
+    val targetCpuFloorPct: Int,
+    val targetGpuTier: Int,
+    val activeMode: Int, // 0=Idle, 1=AutoGuard, 2=ContinuousGameOC, 3=ThermalThrottleGuard
+    val aggressivenessScore: Int,
+)
+
 data class NativeBenchmarkResult(
     val allPassed: Boolean,
     val ringKopsPerSec: Long,
@@ -59,7 +69,7 @@ data class NativeBenchmarkResult(
 )
 
 /**
- * Thread-safe JNI bridge to libnexus_opt.so compiled directly from Nexus v2.2.0
+ * Thread-safe JNI bridge to libnexus_opt.so compiled directly from Nexus v2.3.0
  * (.nx2, .nxi, and domain_os.py freestanding primitives).
  * Includes an exact Kotlin mirror fallback for JVM unit testing without Android Bionic.
  */
@@ -115,6 +125,17 @@ object NexusNative {
         tempCx10: Long,
         batteryPct: Long,
         outCtrl: LongArray
+    ): Long
+    @JvmStatic external fun nativeStepContinuousDaemon(
+        ocLevel: Long,
+        continuousLock: Long,
+        detectedGame: Long,
+        memPressure: Long,
+        availRamMb: Long,
+        tempCx10: Long,
+        elapsedSweepMs: Long,
+        elapsedClockMs: Long,
+        outCmd: LongArray
     ): Long
     @JvmStatic external fun nxiCpuSumRaw(lanes8: LongArray): LongArray?
     @JvmStatic external fun nxiScoreMixerRaw(metrics4: LongArray): LongArray?
@@ -354,6 +375,88 @@ object NexusNative {
         outCtrl[3] = shouldTrim; outCtrl[4] = fixedPerf; outCtrl[5] = thermGuard
         outCtrl[6] = boostScore
         return boostScore
+    }
+
+    fun stepContinuousDaemon(
+        ocLevel: Int,
+        continuousLock: Boolean,
+        detectedGame: Boolean,
+        memPressure: Int,
+        availRamMb: Long,
+        tempCx10: Int,
+        elapsedSweepMs: Long,
+        elapsedClockMs: Long
+    ): ContinuousDaemonDecision {
+        val out = LongArray(7)
+        val cLock = if (continuousLock) 1L else 0L
+        val dGame = if (detectedGame) 1L else 0L
+        if (isNativeLoaded) {
+            nativeStepContinuousDaemon(
+                ocLevel.toLong(), cLock, dGame, memPressure.toLong(),
+                availRamMb, tempCx10.toLong(), elapsedSweepMs, elapsedClockMs, out
+            )
+        } else {
+            fallbackStepContinuousDaemon(
+                ocLevel.toLong(), cLock, dGame, memPressure.toLong(),
+                availRamMb, tempCx10.toLong(), elapsedSweepMs, elapsedClockMs, out
+            )
+        }
+        return ContinuousDaemonDecision(
+            nextTickMs = out[0].coerceIn(2500L, 10_000L),
+            doRamSweep = out[1] == 1L,
+            doClockEnforce = out[2] == 1L,
+            targetCpuFloorPct = out[3].toInt().coerceIn(30, 95),
+            targetGpuTier = out[4].toInt().coerceIn(0, 2),
+            activeMode = out[5].toInt().coerceIn(0, 3),
+            aggressivenessScore = out[6].toInt().coerceIn(0, 100),
+        )
+    }
+
+    private fun fallbackStepContinuousDaemon(
+        ocLevel: Long, continuousLock: Long, detectedGame: Long,
+        memPressure: Long, availRamMb: Long, tempCx10: Long,
+        elapsedSweepMs: Long, elapsedClockMs: Long, outCmd: LongArray
+    ): Long {
+        if (outCmd.size < 7) return 0L
+        val lvl = clamp(ocLevel, 0L, 3L)
+        val mp = clamp(memPressure, 0L, 100L)
+        val gameActive = if (continuousLock == 1L || detectedGame == 1L) 1L else 0L
+
+        var sweepIntervalMs = 20_000L
+        var memThresh = 65L
+        var cpuFloor = 35L
+        var gpuTier = 0L
+        var nextTick = 7000L
+
+        if (gameActive == 1L && lvl > 0L) {
+            when (lvl) {
+                3L -> { sweepIntervalMs = 6000L; memThresh = 30L; cpuFloor = 92L; gpuTier = 2L; nextTick = 3000L }
+                2L -> { sweepIntervalMs = 8000L; memThresh = 38L; cpuFloor = 80L; gpuTier = 2L; nextTick = 3500L }
+                else -> { sweepIntervalMs = 12_000L; memThresh = 48L; cpuFloor = 60L; gpuTier = 1L; nextTick = 4500L }
+            }
+        } else if (lvl > 0L) {
+            sweepIntervalMs = 18_000L; memThresh = 58L; cpuFloor = 50L; gpuTier = 1L; nextTick = 6000L
+        }
+
+        var mode = if (lvl == 0L) 0L else if (gameActive == 1L) 2L else 1L
+        if (tempCx10 >= 445L) {
+            cpuFloor = 40L; gpuTier = 0L; sweepIntervalMs = 15_000L; nextTick = 5000L; mode = 3L
+        } else if (tempCx10 >= 415L) {
+            cpuFloor = clamp(cpuFloor - 18L, 45L, 72L)
+            if (gpuTier > 1L) gpuTier = 1L
+            mode = 3L
+        }
+
+        val lowRam = if (availRamMb > 0L && availRamMb < 1800L) 1L else 0L
+        val forceExtreme = if (gameActive == 1L && lvl == 3L) 1L else 0L
+        val needSweep = if (mp >= memThresh || lowRam == 1L || forceExtreme == 1L) 1L else 0L
+        val doSweep = if (lvl > 0L && needSweep == 1L && elapsedSweepMs >= sweepIntervalMs) 1L else 0L
+        val doClock = if (lvl > 0L && gameActive == 1L && elapsedClockMs >= 10_000L) 1L else 0L
+        val aggr = if (lvl == 0L) 0L else clamp((cpuFloor * 60L) / 100L + gpuTier * 18L + if (gameActive == 1L) 14L else 0L, 0L, 100L)
+
+        outCmd[0] = nextTick; outCmd[1] = doSweep; outCmd[2] = doClock
+        outCmd[3] = cpuFloor; outCmd[4] = gpuTier; outCmd[5] = mode; outCmd[6] = aggr
+        return aggr
     }
 
     /** Calls Nexus NXI 8-lane ARM64 NEON sum kernel (cpu_telemetry_sum.nxi). */

@@ -65,6 +65,12 @@ class DashboardFragment : Fragment() {
             }
         }
 
+        binding.switchContinuousLock.setOnCheckedChangeListener { _, isChecked ->
+            if (isChecked != viewModel.uiState.value.continuousGameOcLock) {
+                viewModel.setContinuousGameOcLock(isChecked)
+            }
+        }
+
         binding.switchAutoBoot.setOnCheckedChangeListener { _, isChecked ->
             if (isChecked != viewModel.uiState.value.autoStartOnBoot) {
                 viewModel.setAutoStartOnBoot(isChecked)
@@ -91,19 +97,24 @@ class DashboardFragment : Fragment() {
         if (binding.switchAutoBoost.isChecked != state.autoBoostEnabled) {
             binding.switchAutoBoost.isChecked = state.autoBoostEnabled
         }
+        if (binding.switchContinuousLock.isChecked != state.continuousGameOcLock) {
+            binding.switchContinuousLock.isChecked = state.continuousGameOcLock
+        }
         if (binding.switchAutoBoot.isChecked != state.autoStartOnBoot) {
             binding.switchAutoBoot.isChecked = state.autoStartOnBoot
         }
         val live = state.autoBoostLive
         if (state.autoBoostEnabled) {
+            val modeTag = if (state.continuousGameOcLock) "Continuous OC ต่อเนื่อง" else "Auto-Boost"
             val activeGame = live.activeGamePkg?.let { " • เกม: $it" } ?: ""
-            binding.tvAutoBoostBadge.text = "● กำลังทำงานอัตโนมัติ (รอบปรับแต่ง: ${live.boostCyclesCompleted})$activeGame"
+            binding.tvAutoBoostBadge.text =
+                "● $modeTag (รอบ: ${live.boostCyclesCompleted} • คืน RAM สะสม +${live.totalRamFreedMb}MB)$activeGame"
             binding.tvAutoBoostBadge.setTextColor(ContextCompat.getColor(requireContext(), R.color.nexus_emerald))
             binding.tvAutoBoostLiveLog.text = live.lastActionTh
         } else {
-            binding.tvAutoBoostBadge.text = "● ปิดอยู่ — เปิดสวิตช์เพื่อให้ระบบคุม RAM และเร่งเกมอัตโนมัติ"
+            binding.tvAutoBoostBadge.text = "● ปิดอยู่ — เปิดสวิตช์เพื่อให้ระบบเร่งเกมและคุม RAM ต่อเนื่องอัตโนมัติ"
             binding.tvAutoBoostBadge.setTextColor(ContextCompat.getColor(requireContext(), R.color.nexus_text_secondary))
-            binding.tvAutoBoostLiveLog.text = "เมื่อเปิดสวิตช์ ระบบจะทำงานอัตโนมัติในเบื้องหลัง ตรวจจับเกมที่เปิด และคุม RAM/ความร้อนด้วย Nexus NX2"
+            binding.tvAutoBoostLiveLog.text = "เมื่อเปิดสวิตช์ ระบบจะรัน Nexus NX2 Continuous Daemon ในเบื้องหลังเพื่อเคลียร์ RAM และคุมความร้อนให้เกมลื่นต่อเนื่อง ไม่ต้องคอยกลับมากดมือซ้ำ"
         }
 
         val health = state.healthPlan

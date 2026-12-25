@@ -21,6 +21,7 @@ import com.nexus.androidoptimizer.R
 import com.nexus.androidoptimizer.databinding.FragmentGameTurboBinding
 import com.nexus.androidoptimizer.databinding.ItemGameAppBinding
 import com.nexus.androidoptimizer.system.OverclockTier
+import com.nexus.androidoptimizer.system.ShizukuStatus
 import com.nexus.androidoptimizer.ui.OptimizerUiState
 import com.nexus.androidoptimizer.ui.OptimizerViewModel
 import kotlinx.coroutines.launch
@@ -31,7 +32,7 @@ class GameTurboFragment : Fragment() {
     private val binding get() = _binding!!
     private val viewModel: OptimizerViewModel by activityViewModels()
 
-    private var renderedGameKeys: List<String> = emptyList()
+    private var renderedGameKey: String = ""
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -45,13 +46,29 @@ class GameTurboFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
+        binding.btnConnectShizuku.setOnClickListener {
+            viewModel.connectShizuku(requireContext())
+        }
+        binding.btnRefreshShizuku.setOnClickListener {
+            viewModel.refreshShizukuState()
+            Toast.makeText(requireContext(), "ตรวจสอบสถานะ Shizuku แล้ว", Toast.LENGTH_SHORT).show()
+        }
+
         binding.chipOcOff.setOnClickListener { viewModel.selectOverclockTier(OverclockTier.OFF) }
         binding.chipOcTurbo.setOnClickListener { viewModel.selectOverclockTier(OverclockTier.TURBO) }
         binding.chipOcGame.setOnClickListener { viewModel.selectOverclockTier(OverclockTier.OVERCLOCK) }
         binding.chipOcExtreme.setOnClickListener { viewModel.selectOverclockTier(OverclockTier.EXTREME) }
 
+        binding.chipDsAuto.setOnClickListener { viewModel.selectCustomDownscale(0) }
+        binding.chipDs100.setOnClickListener { viewModel.selectCustomDownscale(100) }
+        binding.chipDs85.setOnClickListener { viewModel.selectCustomDownscale(85) }
+        binding.chipDs75.setOnClickListener { viewModel.selectCustomDownscale(75) }
+        binding.chipDs70.setOnClickListener { viewModel.selectCustomDownscale(70) }
+
         binding.btnApplyGameOc.setOnClickListener {
-            val firstGame = viewModel.uiState.value.installedGames.firstOrNull()?.packageName
+            val firstGame = viewModel.uiState.value.installedGames
+                .firstOrNull { it.packageName.contains("roblox", ignoreCase = true) }?.packageName
+                ?: viewModel.uiState.value.installedGames.firstOrNull()?.packageName
             viewModel.applyGameOverclockNow(targetGamePkg = firstGame, launchAfter = false)
         }
 
@@ -90,13 +107,41 @@ class GameTurboFragment : Fragment() {
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.refreshPrivileges()
+                viewModel.refreshShizukuState()
                 viewModel.uiState.collect { render(it) }
             }
         }
     }
 
     private fun render(state: OptimizerUiState) {
+        // 1. Shizuku 1-Tap Connection Card
+        val sz = state.shizukuStatus
+        binding.tvShizukuStatus.text = "● สถานะ: ${sz.labelTh}"
+        binding.tvShizukuStatus.setTextColor(
+            ContextCompat.getColor(
+                requireContext(),
+                when {
+                    sz.isReady -> R.color.nexus_emerald
+                    sz == ShizukuStatus.CONNECTING -> R.color.nexus_cyan
+                    else -> R.color.nexus_amber
+                }
+            )
+        )
+        binding.btnConnectShizuku.text = when (sz) {
+            ShizukuStatus.NOT_INSTALLED -> "ติดตั้งแอป Shizuku (ฟรี • Play Store)"
+            ShizukuStatus.STOPPED -> "เปิดแอป Shizuku (กด 'เริ่มทำงาน')"
+            ShizukuStatus.NEED_PERMISSION -> "กดอนุญาตสิทธิ์ Shizuku (1 แตะ)"
+            ShizukuStatus.CONNECTING -> "กำลังเชื่อมต่อ Shizuku..."
+            ShizukuStatus.READY_SHELL, ShizukuStatus.READY_ROOT -> "✓ Shizuku พร้อมใช้งานแล้ว!"
+        }
+        if (state.shizukuFeedbackMsg.isNotBlank()) {
+            binding.tvShizukuFeedback.visibility = View.VISIBLE
+            binding.tvShizukuFeedback.text = state.shizukuFeedbackMsg
+        } else {
+            binding.tvShizukuFeedback.visibility = View.GONE
+        }
+
+        // 2. OC Tiers & Custom GPU Downscale Pills
         val tier = state.selectedOcTier
         binding.chipOcOff.isSelected = tier == OverclockTier.OFF
         binding.chipOcTurbo.isSelected = tier == OverclockTier.TURBO
@@ -104,22 +149,30 @@ class GameTurboFragment : Fragment() {
         binding.chipOcExtreme.isSelected = tier == OverclockTier.EXTREME
         binding.tvOcTierDesc.text = "${tier.labelTh}: ${tier.descTh}"
 
+        val ds = state.customDownscaleX100
+        binding.chipDsAuto.isSelected = ds == 0
+        binding.chipDs100.isSelected = ds == 100
+        binding.chipDs85.isSelected = ds == 85
+        binding.chipDs75.isSelected = ds == 75
+        binding.chipDs70.isSelected = ds == 70
+
         val plan = state.overclockPlan
         val gpuName = when (plan.targetGpuTier) {
             2 -> "MAX PERFORMANCE"
             1 -> "HIGH"
             else -> "AUTO"
         }
-        val rootMode = if (state.privilegeStatus?.hasRootAccess == true) {
-            "ROOT KERNEL OC (ควบคุม CPU/GPU sysfs โดยตรง)"
-        } else {
-            "NON-ROOT CONTINUOUS TURBO + Android 12–16 ADB Game OC"
+        val modeDesc = when {
+            state.privilegeStatus?.hasRootAccess == true -> "ROOT KERNEL OC (ควบคุม CPU/GPU sysfs โดยตรง)"
+            sz.isReady -> "SHIZUKU REAL GAME OC (UID 2000 • สั่งระบบจริง 1 แตะ!)"
+            else -> "NON-ROOT CONTINUOUS TURBO (เชื่อม Shizuku ด้านบนเพื่อปลดล็อกเต็ม)"
         }
-        binding.tvOcModeBanner.text = "โหมดอุปกรณ์: $rootMode"
+        binding.tvOcModeBanner.text = "โหมดอุปกรณ์: $modeDesc"
+        val gpuPixelSave = (100 - (plan.targetDownscaleX100 * plan.targetDownscaleX100) / 100).coerceAtLeast(0)
         binding.tvOcTargets.text = buildString {
             append("NX2 Target CPU Min Floor: ${plan.targetCpuMinPct}%\n")
             append("NX2 Target GPU Tier:      $gpuName\n")
-            append("GPU Render Downscale:     ${plan.targetDownscaleX100}% (${plan.targetDownscaleX100 / 100f}x)\n")
+            append("GPU Render Downscale:     ${plan.targetDownscaleX100}% (${plan.targetDownscaleX100 / 100f}x • ลดพิกเซล ~${gpuPixelSave}%)\n")
             append("PowerHAL Fixed-Perf:      ${if (plan.fixedPerfMode) "ENABLED" else "OFF"}\n")
             append("Thermal Safety Guard:     ${if (plan.thermalGuardActive) "ACTIVE (กำลังคุมอุณหภูมิ)" else "SAFE (ปกติ)"}\n")
             append("Effective Boost Score:    ${plan.effectiveBoostScore}/100")
@@ -128,6 +181,8 @@ class GameTurboFragment : Fragment() {
         binding.btnApplyGameOc.isEnabled = !state.isApplyingOc
         binding.btnApplyGameOc.text = if (state.isApplyingOc) {
             "กำลังปรับแต่ง CPU/GPU & RAM..."
+        } else if (sz.isReady) {
+            "เปิดเร่งเกมจริงผ่าน Shizuku"
         } else {
             "เปิดเร่งเกมตอนนี้ (Apply OC)"
         }
@@ -152,11 +207,13 @@ class GameTurboFragment : Fragment() {
             binding.btnGrantUsageAccess.visibility = View.VISIBLE
         }
 
+        // 3. Installed Games List (adapts seamlessly to Shizuku 1-tap Deep Optimize vs ADB copy)
         val games = state.installedGames
         binding.tvGamesHeader.text = "เกมที่พบในเครื่อง (${games.size} เกม)"
-        val keys = games.map { it.packageName }
-        if (keys != renderedGameKeys) {
-            renderedGameKeys = keys
+        val canDirectExec = sz.isReady || state.privilegeStatus?.hasRootAccess == true
+        val renderSig = "${games.joinToString(",") { it.packageName }}|$canDirectExec|${state.isOptimizingGamePkg ?: ""}"
+        if (renderSig != renderedGameKey) {
+            renderedGameKey = renderSig
             binding.gamesListContainer.removeAllViews()
             if (games.isEmpty()) {
                 val emptyTv = TextView(requireContext()).apply {
@@ -176,21 +233,39 @@ class GameTurboFragment : Fragment() {
                         Toast.makeText(requireContext(), "กำลังเร่งประสิทธิภาพและเปิด ${game.appName}...", Toast.LENGTH_SHORT).show()
                         viewModel.applyGameOverclockNow(targetGamePkg = game.packageName, launchAfter = true)
                     }
-                    itemB.btnCopyGameOcCmd.setOnClickListener {
-                        val curPlan = viewModel.uiState.value.overclockPlan
-                        val maxHz = viewModel.uiState.value.telemetry?.displayRefreshHz?.toInt() ?: 60
-                        val cmd = viewModel.ocEngine.buildNonRootGameBoostAdbCommand(
-                            gamePkg = game.packageName,
-                            downscaleX100 = curPlan.targetDownscaleX100,
-                            targetFps = maxHz
-                        )
-                        val cm = requireContext().getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        cm?.setPrimaryClip(ClipData.newPlainText("Nexus Game OC", cmd))
-                        Toast.makeText(
-                            requireContext(),
-                            "คัดลอกคำสั่ง Game OC สำหรับ ${game.appName} แล้ว! นำไปรันใน LADB / Wireless ADB ได้เลย",
-                            Toast.LENGTH_LONG
-                        ).show()
+
+                    val isThisOptimizing = state.isOptimizingGamePkg == game.packageName
+                    if (canDirectExec) {
+                        itemB.btnCopyGameOcCmd.isEnabled = state.isOptimizingGamePkg == null
+                        itemB.btnCopyGameOcCmd.text = if (isThisOptimizing) {
+                            "กำลัง Speed Compile..."
+                        } else {
+                            "⚡ เร่งจริง + Speed (1 แตะ)"
+                        }
+                        itemB.btnCopyGameOcCmd.setTextColor(ContextCompat.getColor(requireContext(), R.color.nexus_emerald))
+                        itemB.btnCopyGameOcCmd.setOnClickListener {
+                            viewModel.optimizeSpecificGameViaShizuku(game.packageName, game.appName)
+                        }
+                    } else {
+                        itemB.btnCopyGameOcCmd.isEnabled = true
+                        itemB.btnCopyGameOcCmd.text = "คัดลอกคำสั่ง OC (ADB)"
+                        itemB.btnCopyGameOcCmd.setTextColor(ContextCompat.getColor(requireContext(), R.color.nexus_cyan))
+                        itemB.btnCopyGameOcCmd.setOnClickListener {
+                            val curPlan = viewModel.uiState.value.overclockPlan
+                            val maxHz = viewModel.uiState.value.telemetry?.displayRefreshHz?.toInt() ?: 60
+                            val cmd = viewModel.ocEngine.buildNonRootGameBoostAdbCommand(
+                                gamePkg = game.packageName,
+                                downscaleX100 = curPlan.targetDownscaleX100,
+                                targetFps = maxHz
+                            )
+                            val cm = requireContext().getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            cm?.setPrimaryClip(ClipData.newPlainText("Nexus Game OC", cmd))
+                            Toast.makeText(
+                                requireContext(),
+                                "คัดลอกคำสั่ง Game OC (${curPlan.targetDownscaleX100}%) สำหรับ ${game.appName} แล้ว!",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
                     }
                     binding.gamesListContainer.addView(itemB.root)
                 }
@@ -200,7 +275,7 @@ class GameTurboFragment : Fragment() {
 
     override fun onDestroyView() {
         _binding = null
-        renderedGameKeys = emptyList()
+        renderedGameKey = ""
         super.onDestroyView()
     }
 }

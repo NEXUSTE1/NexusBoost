@@ -10,6 +10,86 @@
         android:layout_height="wrap_content"
         android:orientation="vertical">
 
+        <!-- SHIZUKU 1-TAP NON-ROOT REAL GAME OC CARD -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="14dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="ปลดล็อกเร่งเกมจริง 1 แตะด้วย Shizuku (ไม่ต้อง Root / ไม่ต้องใช้คอม)"
+                android:textColor="@color/nexus_emerald"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvShizukuStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="● กำลังตรวจสอบสถานะ Shizuku..."
+                android:textColor="@color/nexus_amber"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:lineSpacingExtra="2dp"
+                android:text="เมื่อเชื่อม Shizuku แล้ว Nexus Boost จะสั่ง Android 16 เปิด PowerHAL Fixed-Performance, Game Mode, ลดความละเอียด GPU 0.70x (-51% โหลดการ์ดจอ), คอมไพล์เกม ART Speed และวัด FPS เกมจริงจาก SurfaceFlinger ได้ทันที!"
+                android:textColor="@color/nexus_text_secondary"
+                android:textSize="11sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnConnectShizuku"
+                    android:layout_width="0dp"
+                    android:layout_height="42dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1.6"
+                    android:background="@drawable/bg_btn_emerald"
+                    android:text="เชื่อมต่อ / อนุญาต Shizuku"
+                    android:textAllCaps="false"
+                    android:textColor="@color/nexus_on_emerald"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btnRefreshShizuku"
+                    android:layout_width="0dp"
+                    android:layout_height="42dp"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="0.7"
+                    android:background="@drawable/bg_btn_outline"
+                    android:text="เช็กสถานะ"
+                    android:textAllCaps="false"
+                    android:textColor="@color/nexus_cyan"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvShizukuFeedback"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_code_box"
+                android:padding="10dp"
+                android:textColor="@color/nexus_cyan"
+                android:textSize="11sp"
+                android:visibility="gone" />
+        </LinearLayout>
+
         <!-- Nexus NX2 Game Overclock Governor Card -->
         <LinearLayout
             android:layout_width="match_parent"
@@ -103,6 +183,88 @@
                 android:layout_marginTop="8dp"
                 android:textColor="@color/nexus_text_secondary"
                 android:textSize="12sp" />
+
+            <!-- Custom GPU Render Downscale Factor Selector -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="ความละเอียด GPU Render Downscale (ยิ่งต่ำ ยิ่งลื่น — 0.70x ลดโหลด GPU ~51%)"
+                android:textColor="@color/nexus_cyan"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/chipDsAuto"
+                    android:layout_width="0dp"
+                    android:layout_height="32dp"
+                    android:layout_marginEnd="3dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_chip"
+                    android:gravity="center"
+                    android:text="Auto"
+                    android:textColor="@color/nexus_text_primary"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/chipDs100"
+                    android:layout_width="0dp"
+                    android:layout_height="32dp"
+                    android:layout_marginHorizontal="2dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_chip"
+                    android:gravity="center"
+                    android:text="1.0x"
+                    android:textColor="@color/nexus_text_primary"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/chipDs85"
+                    android:layout_width="0dp"
+                    android:layout_height="32dp"
+                    android:layout_marginHorizontal="2dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_chip"
+                    android:gravity="center"
+                    android:text="0.85x"
+                    android:textColor="@color/nexus_text_primary"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/chipDs75"
+                    android:layout_width="0dp"
+                    android:layout_height="32dp"
+                    android:layout_marginHorizontal="2dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_chip"
+                    android:gravity="center"
+                    android:text="0.75x"
+                    android:textColor="@color/nexus_text_primary"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/chipDs70"
+                    android:layout_width="0dp"
+                    android:layout_height="32dp"
+                    android:layout_marginStart="3dp"
+                    android:layout_weight="1.15"
+                    android:background="@drawable/bg_chip"
+                    android:gravity="center"
+                    android:text="0.70x สุด"
+                    android:textColor="@color/nexus_text_primary"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
 
             <!-- Live NX2 Target Telemetry Box -->
             <TextView

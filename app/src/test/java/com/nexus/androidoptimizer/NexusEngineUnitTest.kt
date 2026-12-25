@@ -216,6 +216,37 @@ class NexusEngineUnitTest {
     }
 
     @Test
+    fun surfaceFlingerFpsAnalyzerMeasuresRealGameFpsAndFiltersSentinels() {
+        // 1. Smooth 60 FPS timestamps (16.667 ms apart) + SurfaceFlinger INT64_MAX sentinel & zero noise
+        val base = 10_000_000_000L
+        val smoothTs = LongArray(22) { idx ->
+            when (idx) {
+                0 -> 0L
+                21 -> Long.MAX_VALUE
+                else -> base + (idx - 1) * 16_667_000L
+            }
+        }
+        val smooth = NexusNative.analyzeSurfaceFlingerFps(smoothTs, 16_667L)
+        assertEquals(19L, smooth.validIntervals)
+        assertTrue(smooth.realFps in 59.0f..61.0f)
+        assertEquals(0L, smooth.jankFrames)
+        assertTrue(smooth.gameSmoothnessScore >= 95)
+
+        // 2. Heavy Roblox physics lag (~13.0 FPS = ~76.9 ms per frame) with spikes
+        val lagTs = LongArray(15) { i -> base + i * 76_900_000L }
+        val lag = NexusNative.analyzeSurfaceFlingerFps(lagTs, 16_667L)
+        assertEquals(14L, lag.validIntervals)
+        assertTrue("Expected ~13 FPS, got ${lag.realFps}", lag.realFps in 12.5f..13.5f)
+        assertEquals(14L, lag.jankFrames)
+        assertTrue(lag.gameSmoothnessScore <= 25)
+
+        // 3. Empty / single timestamp safety
+        val empty = NexusNative.analyzeSurfaceFlingerFps(LongArray(0), 16_667L)
+        assertEquals(0L, empty.validIntervals)
+        assertEquals(0f, empty.realFps, 0.01f)
+    }
+
+    @Test
     fun performanceModeParsesUnknownIdSafely() {
         assertEquals(PerformanceMode.SMOOTH, PerformanceMode.fromId("unknown"))
         assertEquals(PerformanceMode.GAME, PerformanceMode.fromId("game"))

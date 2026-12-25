@@ -240,6 +240,37 @@ def main():
     }
     print(f"[OK] continuous_oc_daemon.nx2 verified ({len(daemon_cases)} cases)")
 
+    # 3d. surfaceflinger_fps.nx2
+    sf_src = (SRC_DIR / 'surfaceflinger_fps.nx2').read_text()
+    base_ts = 1_000_000_000_000
+    sf_cases = [
+        ([], 16667, [0] * 6),
+        ([base_ts + i * 16_667_000 for i in range(60)], 16667, [0] * 6),       # smooth 60 FPS
+        ([base_ts + i * 76_923_000 for i in range(30)], 16667, [0] * 6),       # 13 FPS Roblox lag!
+        ([0, 9223372036854775807, base_ts, base_ts + 33_333_000, base_ts + 66_666_000], 16667, [0] * 6),
+        ([base_ts, base_ts + 16_667_000], 16667, [0] * 3),                     # short output guard
+    ]
+    for _ in range(81):
+        cnt = rng.randint(2, 90)
+        cur = base_ts
+        arr = []
+        for _k in range(cnt):
+            if rng.random() < 0.08:
+                arr.append(0)
+            else:
+                cur += rng.randint(6_000_000, 120_000_000)
+                arr.append(cur)
+        sf_cases.append((arr, rng.choice([8333, 11111, 16667]), [0] * 6))
+    c_sf, meta_sf = verify_nx2_differential(sf_src, 'analyze_surfaceflinger_fps', sf_cases)
+    (CPP_GEN_DIR / 'nx_surfaceflinger_fps.c').write_text(c_sf)
+    report['nx2_kernels']['surfaceflinger_fps'] = {
+        'entry': 'nx_analyze_surfaceflinger_fps',
+        'differential_cases_passed': len(sf_cases),
+        'wpo': meta_sf['wpo'],
+        'codegen': meta_sf['codegen'],
+    }
+    print(f"[OK] surfaceflinger_fps.nx2 verified ({len(sf_cases)} cases, BCE eliminated={meta_sf['codegen']['bce_eliminated']})")
+
     # 4. cpu_telemetry_sum.nxi -> Android runtime package + ARM64 NEON + JNI C
     cpu_nxi = (SRC_DIR / 'cpu_telemetry_sum.nxi').read_text()
     pkg_cpu = android_runtime.build_package(

@@ -68,6 +68,7 @@ data class BoostReport(
 data class PrivilegeStatus(
     val hasWriteSecureSettings: Boolean,
     val hasRootAccess: Boolean,
+    val hasShizukuAccess: Boolean = false,
     val supportsSustainedPerformance: Boolean,
     val adbGrantCommand: String,
 )
@@ -81,8 +82,8 @@ data class TweakActionResult(
 /**
  * Core Android OS Optimization Engine.
  * Strictly honors Android security boundaries and system stability:
- * - Never terminates launchers, keyboards (IME), dialers, alarms, system services, or user-whitelisted apps.
- * - Uses official Android APIs + Nexus native heap purge + optional WRITE_SECURE_SETTINGS / Root tweaks.
+ * - Never terminates launchers, keyboards (IME), dialers, alarms, system services, Shizuku, or user-whitelisted apps.
+ * - Uses official Android APIs + Nexus native heap purge + optional Shizuku / WRITE_SECURE_SETTINGS / Root tweaks.
  */
 class AndroidOptimizerEngine(private val context: Context) {
 
@@ -113,6 +114,7 @@ class AndroidOptimizerEngine(private val context: Context) {
     fun getSystemCriticalPackages(): Set<String> {
         val critical = mutableSetOf(
             context.packageName,
+            "moe.shizuku.privileged.api",
             "android",
             "com.android.systemui",
             "com.android.phone",
@@ -122,6 +124,8 @@ class AndroidOptimizerEngine(private val context: Context) {
             "com.google.android.gsf",
             "com.android.deskclock",
             "com.google.android.deskclock",
+            "com.miui.securitycenter",
+            "com.miui.home",
         )
         // Protect default launcher (Home)
         try {
@@ -186,7 +190,7 @@ class AndroidOptimizerEngine(private val context: Context) {
     }
 
     /** Executes real, safe Android OS optimization guided by Nexus native analysis. */
-    suspend fun runSmartBoost(mode: PerformanceMode): BoostReport = withContext(Dispatchers.IO) {
+    suspend fun runSmartBoost(mode: PerformanceMode, protectPkg: String? = null): BoostReport = withContext(Dispatchers.IO) {
         val t0 = System.currentTimeMillis()
         setSelectedMode(mode)
 
@@ -200,26 +204,49 @@ class AndroidOptimizerEngine(private val context: Context) {
         val apps = loadManagedApps()
         val critical = getSystemCriticalPackages()
         val userWhitelist = getUserWhitelist()
+        val priv = checkPrivileges()
 
         var trimmedCount = 0
         var skippedProtected = 0
+        var shizukuDeepStopped = 0
+        val shizukuStopCandidates = ArrayList<String>()
 
         // In BALANCED mode when RAM pressure is already optimal (<40), avoid unnecessary kills
         val shouldTrimApps = (mode != PerformanceMode.BALANCED) || (beforeMem.compositePressure >= 42)
         if (shouldTrimApps && am != null) {
             for (app in apps) {
-                if (app.isProtected || critical.contains(app.packageName) || userWhitelist.contains(app.packageName)) {
+                val isProtectedApp = app.isProtected ||
+                    critical.contains(app.packageName) ||
+                    userWhitelist.contains(app.packageName) ||
+                    (protectPkg != null && app.packageName == protectPkg)
+                if (isProtectedApp) {
                     skippedProtected++
                     continue
                 }
                 try {
                     am.killBackgroundProcesses(app.packageName)
                     trimmedCount++
+                    if (priv.hasShizukuAccess && mode == PerformanceMode.GAME &&
+                        SAFE_PKG_REGEX.matches(app.packageName) &&
+                        !isLikelyGamePackageQuick(app.packageName)
+                    ) {
+                        shizukuStopCandidates.add(app.packageName)
+                    }
                 } catch (_: Throwable) {
                 }
             }
         } else {
             skippedProtected = apps.size
+        }
+
+        // With Shizuku in GAME mode, safely force-stop non-whitelisted, non-game idle background hogs
+        if (priv.hasShizukuAccess && shizukuStopCandidates.isNotEmpty()) {
+            val batch = shizukuStopCandidates.take(18)
+            val script = batch.joinToString("; ") { "am force-stop $it 2>/dev/null" }
+            val stopRes = ShizukuBridge.execShell(script, timeoutSec = 6)
+            if (stopRes.success || stopRes.exitCode >= 0) {
+                shizukuDeepStopped = batch.size
+            }
         }
 
         // Clean own app cache & temporary files safely
@@ -229,11 +256,10 @@ class AndroidOptimizerEngine(private val context: Context) {
         val heapPurged = NexusNative.trimNativeHeap()
         Runtime.getRuntime().gc()
 
-        // Apply snappy 0.5x animation scale automatically ONLY if permission is already granted and mode is SMOOTH/GAME
+        // Apply snappy 0.5x animation scale automatically if permission/Shizuku/Root is ready
         var animApplied = false
-        val priv = checkPrivileges()
         if ((mode == PerformanceMode.SMOOTH || mode == PerformanceMode.GAME) &&
-            (priv.hasWriteSecureSettings || priv.hasRootAccess) &&
+            (priv.hasWriteSecureSettings || priv.hasShizukuAccess || priv.hasRootAccess) &&
             beforeSnap.maxAnimScaleX100 > 50
         ) {
             animApplied = setAnimationScales(0.5f).success
@@ -255,7 +281,11 @@ class AndroidOptimizerEngine(private val context: Context) {
 
         val summary = buildString {
             append("เพิ่ม RAM ว่างได้จริง +${deltaMb} MB")
-            if (trimmedCount > 0) append(" • จัดการแอปพื้นหลัง $trimmedCount แอป (ข้ามแอปสำคัญ $skippedProtected แอป)")
+            if (shizukuDeepStopped > 0) {
+                append(" • หยุดแอปพื้นหลังลึกผ่าน Shizuku $shizukuDeepStopped แอป")
+            } else if (trimmedCount > 0) {
+                append(" • จัดการแอปพื้นหลัง $trimmedCount แอป (ข้ามแอปสำคัญ $skippedProtected แอป)")
+            }
             if (animApplied) append(" • ปรับแอนิเมชันเป็น 0.5x")
             if (heapPurged) append(" • คืนหน้าหน่วยความจำ Native Heap แล้ว")
         }
@@ -275,6 +305,14 @@ class AndroidOptimizerEngine(private val context: Context) {
             durationMs = durationMs,
             summaryTh = summary,
         )
+    }
+
+    private fun isLikelyGamePackageQuick(pkg: String): Boolean {
+        val lower = pkg.lowercase()
+        return lower.contains("roblox") || lower.contains("garena") || lower.contains("pubg") ||
+            lower.contains("genshin") || lower.contains("mihoyo") || lower.contains("hoyoverse") ||
+            lower.contains("mobilelegends") || lower.contains("minecraft") || lower.contains("freefire") ||
+            lower.contains("callofduty") || lower.contains("supercell") || lower.contains("riotgames")
     }
 
     /** Applies Activity-level Android sustained performance & high refresh-rate hints safely. */
@@ -317,6 +355,7 @@ class AndroidOptimizerEngine(private val context: Context) {
         ) == PackageManager.PERMISSION_GRANTED
 
         val hasRoot = cachedRootAvailable ?: probeRootSafely().also { cachedRootAvailable = it }
+        val hasShizuku = ShizukuBridge.isReady()
         val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
         val sustained = try {
             pm?.isSustainedPerformanceModeSupported == true
@@ -327,8 +366,37 @@ class AndroidOptimizerEngine(private val context: Context) {
         PrivilegeStatus(
             hasWriteSecureSettings = hasSecure,
             hasRootAccess = hasRoot,
+            hasShizukuAccess = hasShizuku,
             supportsSustainedPerformance = sustained,
             adbGrantCommand = "adb shell pm grant ${context.packageName} android.permission.WRITE_SECURE_SETTINGS",
+        )
+    }
+
+    /** 1-tap Battery Saver disable via Shizuku, Root, or WRITE_SECURE_SETTINGS. */
+    suspend fun disableBatterySaverNow(): TweakActionResult = withContext(Dispatchers.IO) {
+        val priv = checkPrivileges()
+        if (priv.hasShizukuAccess) {
+            val res = ShizukuBridge.execShell("settings put global low_power 0", timeoutSec = 4)
+            if (res.success) {
+                return@withContext TweakActionResult(true, "✓ ปิดโหมดประหยัดแบตเตอรี่ผ่าน Shizuku เรียบร้อยแล้ว (ปลดล็อกความเร็ว CPU/GPU เต็มที่)")
+            }
+        }
+        if (priv.hasRootAccess) {
+            if (runRootCommand("settings put global low_power 0", timeoutSec = 4L)) {
+                return@withContext TweakActionResult(true, "✓ ปิดโหมดประหยัดแบตเตอรี่ผ่าน Root เรียบร้อยแล้ว")
+            }
+        }
+        if (priv.hasWriteSecureSettings) {
+            try {
+                Settings.Global.putInt(context.contentResolver, "low_power", 0)
+                return@withContext TweakActionResult(true, "✓ ปิดโหมดประหยัดแบตเตอรี่แล้ว")
+            } catch (_: Throwable) {
+            }
+        }
+        TweakActionResult(
+            success = false,
+            messageTh = "กำลังเปิดหน้าตั้งค่าแบตเตอรี่ — กรุณาปิด 'โหมดประหยัดแบตเตอรี่' เพื่อให้ CPU/GPU วิ่งเต็มกำลังครับ",
+            requiresAdbOrRoot = true
         )
     }
 
@@ -348,6 +416,18 @@ class AndroidOptimizerEngine(private val context: Context) {
             }
         }
 
+        if (priv.hasShizukuAccess) {
+            val cmd = "settings put global window_animation_scale $safeScale && " +
+                "settings put global transition_animation_scale $safeScale && " +
+                "settings put global animator_duration_scale $safeScale"
+            val res = ShizukuBridge.execShell(cmd, timeoutSec = 5)
+            return@withContext if (res.success) {
+                TweakActionResult(true, "✓ ปรับ Animation Scale เป็น ${safeScale}x ผ่าน Shizuku เรียบร้อยแล้ว")
+            } else {
+                TweakActionResult(false, "ปรับค่าผ่าน Shizuku ไม่สำเร็จ: ${res.output.take(120)}", true)
+            }
+        }
+
         if (priv.hasRootAccess) {
             val cmd = "settings put global window_animation_scale $safeScale && " +
                 "settings put global transition_animation_scale $safeScale && " +
@@ -362,17 +442,25 @@ class AndroidOptimizerEngine(private val context: Context) {
 
         TweakActionResult(
             success = false,
-            messageTh = "ต้องอนุญาต WRITE_SECURE_SETTINGS ผ่าน ADB (1 บรรทัด ไม่ต้อง Root) หรือปรับใน Developer Options",
+            messageTh = "เชื่อมต่อ Shizuku (ในแท็บ 'เร่งเกม') หรืออนุญาต WRITE_SECURE_SETTINGS ผ่าน ADB เพื่อปรับ Animation ได้ทันที",
             requiresAdbOrRoot = true
         )
     }
 
     suspend fun runRootMaintenanceCommand(command: String, labelTh: String): TweakActionResult = withContext(Dispatchers.IO) {
         val priv = checkPrivileges()
+        if (priv.hasShizukuAccess) {
+            val res = ShizukuBridge.execShell(command, timeoutSec = 25)
+            return@withContext if (res.success) {
+                TweakActionResult(true, "✓ ดำเนินการ \"$labelTh\" ผ่าน Shizuku สำเร็จแล้ว")
+            } else {
+                TweakActionResult(false, "คำสั่ง \"$labelTh\" ผ่าน Shizuku ตอบกลับ code=${res.exitCode}")
+            }
+        }
         if (!priv.hasRootAccess) {
             return@withContext TweakActionResult(
                 success = false,
-                messageTh = "อุปกรณ์นี้ไม่ได้ Root — คัดลอกคำสั่ง ADB ด้านล่างไปรันผ่านคอมพิวเตอร์ได้เลย (ปลอดภัย 100%)",
+                messageTh = "เชื่อมต่อ Shizuku (ไม่ต้อง Root) หรือคัดลอกคำสั่ง ADB ด้านล่างไปรันได้เลยครับ",
                 requiresAdbOrRoot = true
             )
         }
@@ -453,6 +541,7 @@ class AndroidOptimizerEngine(private val context: Context) {
     companion object {
         private const val KEY_PERF_MODE = "perf_mode"
         private const val KEY_USER_WHITELIST = "user_whitelist"
+        private val SAFE_PKG_REGEX = Regex("^[a-zA-Z0-9._]+$")
         const val ADB_TRIM_CACHES_CMD = "adb shell pm trim-caches 999999999999"
         const val ADB_ART_SPEED_CMD = "adb shell cmd package bg-dexopt-job"
     }

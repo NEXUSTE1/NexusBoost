@@ -30,7 +30,9 @@ import java.util.Locale
 data class AutoBoostLiveStatus(
     val running: Boolean = false,
     val continuousGameOcActive: Boolean = false,
+    val shizukuActive: Boolean = false,
     val activeGamePkg: String? = null,
+    val realGameFps: Float? = null,
     val lastActionTh: String = "ปิดการทำงานอัตโนมัติ",
     val boostCyclesCompleted: Int = 0,
     val totalRamFreedMb: Long = 0L,
@@ -40,10 +42,12 @@ data class AutoBoostLiveStatus(
 
 /**
  * Persistent Foreground Service driven on every tick by Nexus NX2 (`continuous_oc_daemon.nx2`
- * compiled into `libnexus_opt.so`).
+ * and `surfaceflinger_fps.nx2` compiled into `libnexus_opt.so`).
  *
  * Works CONTINUOUSLY in Roblox & all games EVEN WITHOUT Usage Access (bypassing Android 13-16
  * Restricted Settings block) when Continuous Game OC Lock is enabled (default ON!).
+ * When Shizuku is connected, enforces real Android 12-16 PowerHAL Fixed-Performance + Game Mode
+ * + GPU Downscale and reads real SurfaceFlinger Game FPS continuously!
  */
 class NexusAutoBoostService : Service() {
 
@@ -63,6 +67,7 @@ class NexusAutoBoostService : Service() {
     override fun onCreate() {
         super.onCreate()
         NexusNative.ensureInitialized()
+        ShizukuBridge.init(this)
         telemetryReader = SystemTelemetryReader(this)
         optimizerEngine = AndroidOptimizerEngine(this)
         ocEngine = GameOverclockEngine(this)
@@ -103,6 +108,7 @@ class NexusAutoBoostService : Service() {
         _liveStatus.value = AutoBoostLiveStatus(
             running = true,
             continuousGameOcActive = ocEngine.isContinuousGameOcLock(),
+            shizukuActive = ShizukuBridge.isReady(),
             lastActionTh = "เริ่มทำงานต่อเนื่องแล้ว (Nexus NX2 Continuous Daemon)"
         )
 
@@ -123,6 +129,7 @@ class NexusAutoBoostService : Service() {
                     val tier = ocEngine.getOverclockTier()
                     val effectiveTier = if (tier == OverclockTier.OFF && continuousLock) OverclockTier.OVERCLOCK else tier
                     val priv = optimizerEngine.checkPrivileges()
+                    val shizukuReady = priv.hasShizukuAccess
 
                     val elapsedSweep = if (lastSweepMs == 0L) 60_000L else (now - lastSweepMs)
                     val elapsedClock = if (lastClockMs == 0L) 60_000L else (now - lastClockMs)
@@ -142,8 +149,33 @@ class NexusAutoBoostService : Service() {
 
                     val activeGamePkg = if (detectedGame) fgPkg else null
                     val gameModeActive = decision.activeMode == 2 || decision.activeMode == 3
+
+                    // Sample REAL SurfaceFlinger Game FPS via Shizuku + Nexus NX2 (`surfaceflinger_fps.nx2`)
+                    var liveRealFps: Float? = null
+                    var liveFrameScore = 78
+                    if (shizukuReady && gameModeActive) {
+                        val sfSample = ShizukuBridge.sampleRealSurfaceFlingerTimestamps(activeGamePkg)
+                        if (sfSample != null && sfSample.timestampsNs.size >= 3) {
+                            val sfRes = NexusNative.analyzeSurfaceFlingerFps(sfSample.timestampsNs, snap.frameBudgetUs)
+                            if (sfRes.validIntervals >= 2L) {
+                                liveRealFps = sfRes.realFps
+                                liveFrameScore = sfRes.gameSmoothnessScore
+                            }
+                        }
+                    }
+
                     var statusLine = buildString {
-                        append(if (decision.activeMode == 3) "Thermal Guard" else if (continuousLock) "Continuous OC" else "Auto Guard")
+                        append(
+                            when {
+                                decision.activeMode == 3 -> "Thermal Guard"
+                                shizukuReady && continuousLock -> "Shizuku Real OC"
+                                continuousLock -> "Continuous OC"
+                                else -> "Auto Guard"
+                            }
+                        )
+                        if (liveRealFps != null) {
+                            append(" • เกมจริง ${String.format(Locale.US, "%.1f", liveRealFps)} FPS")
+                        }
                         append(" • RAM ว่าง ${availMb}MB (${mem.ramUsedPct}%) • ${String.format(Locale.US, "%.1f°C", snap.tempCelsius)}")
                     }
 
@@ -151,28 +183,33 @@ class NexusAutoBoostService : Service() {
                     if (decision.doRamSweep || (detectedGame && fgPkg != lastAppliedGamePkg)) {
                         lastSweepMs = now
                         val rep = optimizerEngine.runSmartBoost(
-                            if (gameModeActive) PerformanceMode.GAME else optimizerEngine.getSelectedMode()
+                            mode = if (gameModeActive) PerformanceMode.GAME else optimizerEngine.getSelectedMode(),
+                            protectPkg = activeGamePkg
                         )
                         boostCycles++
                         totalRamFreedMb += rep.ramFreedMb
-                        statusLine = "⚡ Auto-Sweep #$boostCycles: ว่าง ${rep.ramAfterAvailMb}MB (+${rep.ramFreedMb}MB) • แอปที่เคลียร์ ${rep.backgroundAppsTrimmed}"
+                        val fpsTag = liveRealFps?.let { " • เกมจริง ${String.format(Locale.US, "%.1f", it)} FPS" } ?: ""
+                        statusLine = "⚡ Auto-Sweep #$boostCycles: ว่าง ${rep.ramAfterAvailMb}MB (+${rep.ramFreedMb}MB)$fpsTag"
                     }
 
-                    // 2. Continuous Clock / Game Mode Reinforcement (defeats OEM daemon resets!)
+                    // 2. Continuous Clock / Shizuku Game Mode Reinforcement (defeats OEM daemon resets!)
                     if (decision.doClockEnforce || (detectedGame && fgPkg != lastAppliedGamePkg)) {
                         lastClockMs = now
                         lastAppliedGamePkg = activeGamePkg
                         val plan = NexusNative.computeGameOverclock(
                             ocLevel = effectiveTier.level,
                             inGame = gameModeActive,
-                            frameScore = 78,
+                            frameScore = liveFrameScore,
                             memPressure = mem.compositePressure,
                             tempCx10 = (snap.tempCelsius * 10f).toInt(),
                             batteryPct = snap.batteryPct,
                         )
                         val ocRes = ocEngine.applyOverclockPlan(plan, activeGamePkg, snap.displayRefreshHz, priv)
+                        val fpsTag = liveRealFps?.let { " • เกมจริง ${String.format(Locale.US, "%.1f", it)} FPS" } ?: ""
                         if (ocRes.appliedKernelLevel) {
-                            statusLine = "🔥 Kernel OC ล็อกต่อเนื่อง: CPU ${decision.targetCpuFloorPct}% • GPU T${decision.targetGpuTier} • ${String.format(Locale.US, "%.1f°C", snap.tempCelsius)}"
+                            statusLine = "🔥 Kernel OC: CPU ${decision.targetCpuFloorPct}% • GPU T${decision.targetGpuTier}$fpsTag • ${String.format(Locale.US, "%.1f°C", snap.tempCelsius)}"
+                        } else if (ocRes.appliedShizukuGameOc) {
+                            statusLine = "⚡ Shizuku OC ล็อกต่อเนื่อง: Fixed-Perf + Downscale ${ocRes.activePlan.targetDownscaleX100}%$fpsTag"
                         }
                     } else if (!gameModeActive && lastAppliedGamePkg != null) {
                         lastAppliedGamePkg = null
@@ -183,7 +220,9 @@ class NexusAutoBoostService : Service() {
                     _liveStatus.value = AutoBoostLiveStatus(
                         running = true,
                         continuousGameOcActive = gameModeActive,
+                        shizukuActive = shizukuReady,
                         activeGamePkg = activeGamePkg,
+                        realGameFps = liveRealFps,
                         lastActionTh = statusLine,
                         boostCyclesCompleted = boostCycles,
                         totalRamFreedMb = totalRamFreedMb,
@@ -191,9 +230,11 @@ class NexusAutoBoostService : Service() {
                         thermalGuardActive = decision.activeMode == 3,
                     )
 
-                    val notifTitle = when (decision.activeMode) {
-                        3 -> "Nexus Thermal Guard (${String.format(Locale.US, "%.1f°C", snap.tempCelsius)})"
-                        2 -> "Nexus Continuous Game OC (${effectiveTier.labelTh}) • #$boostCycles"
+                    val notifTitle = when {
+                        decision.activeMode == 3 -> "Nexus Thermal Guard (${String.format(Locale.US, "%.1f°C", snap.tempCelsius)})"
+                        liveRealFps != null -> "Nexus OC • เกมจริง ${String.format(Locale.US, "%.1f", liveRealFps)} FPS (#$boostCycles)"
+                        shizukuReady && decision.activeMode == 2 -> "Nexus Shizuku Real OC (${effectiveTier.labelTh}) • #$boostCycles"
+                        decision.activeMode == 2 -> "Nexus Continuous Game OC (${effectiveTier.labelTh}) • #$boostCycles"
                         else -> "Nexus Auto-Boost เปิดทำงาน • #$boostCycles"
                     }
                     updateNotification(notifTitle, statusLine)

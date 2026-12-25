@@ -49,6 +49,10 @@ extern int64_t nx_step_continuous_daemon(int64_t oc_level, int64_t continuous_lo
                                          int64_t elapsed_since_clock_ms,
                                          int64_t *out_cmd, int64_t out_cmd_len);
 
+extern int64_t nx_analyze_surfaceflinger_fps(int64_t *timestamps_ns, int64_t timestamps_ns_len,
+                                             int64_t budget_us,
+                                             int64_t *out_sf, int64_t out_sf_len);
+
 /* Extern declarations of Nexus NXI compiled functions */
 extern void nexus_cpu_sum_run(const uint64_t *in, uint64_t *out);
 extern void nexus_score_mixer_run(const uint64_t *in, uint64_t *out);
@@ -326,7 +330,7 @@ Java_com_nexus_androidoptimizer_nexus_NexusNative_nativeGetEngineInfo(JNIEnv *en
     char buf[256];
     long page_sz = sysconf(_SC_PAGESIZE);
     snprintf(buf, sizeof(buf),
-             "Nexus v2.3.0 Native Engine | ABI=%s | Page=%ldB | NX2-ContinuousOC + NXI-NEON/Z3 + OS-LockFreeRing",
+             "Nexus v2.4.0 Native Engine | ABI=%s | Page=%ldB | 6xNX2 + Shizuku-SF-FPS + NXI-NEON/Z3",
              current_abi(), page_sz);
     return (*env)->NewStringUTF(env, buf);
 }
@@ -365,6 +369,30 @@ Java_com_nexus_androidoptimizer_nexus_NexusNative_nativeStepContinuousDaemon(
         out_buf, 7);
     (*env)->SetLongArrayRegion(env, outCmd, 0, 7, (const jlong *)out_buf);
     return (jlong)aggr;
+}
+
+JNIEXPORT jlong JNICALL
+Java_com_nexus_androidoptimizer_nexus_NexusNative_nativeAnalyzeSurfaceFlingerFps(
+    JNIEnv *env, jclass clazz,
+    jlongArray timestampsNs, jlong budgetUs, jlongArray outSf) {
+    (void)clazz;
+    if (!outSf || (*env)->GetArrayLength(env, outSf) < 6) return 0;
+    int64_t out_buf[6] = {0};
+    if (!timestampsNs) {
+        (*env)->SetLongArrayRegion(env, outSf, 0, 6, (const jlong *)out_buf);
+        return 0;
+    }
+    jsize len = (*env)->GetArrayLength(env, timestampsNs);
+    if (len < 2) {
+        (*env)->SetLongArrayRegion(env, outSf, 0, 6, (const jlong *)out_buf);
+        return 0;
+    }
+    if (len > 256) len = 256;
+    int64_t in_buf[256];
+    (*env)->GetLongArrayRegion(env, timestampsNs, 0, len, (jlong *)in_buf);
+    int64_t fps_x10 = nx_analyze_surfaceflinger_fps(in_buf, (int64_t)len, (int64_t)budgetUs, out_buf, 6);
+    (*env)->SetLongArrayRegion(env, outSf, 0, 6, (const jlong *)out_buf);
+    return (jlong)fps_x10;
 }
 
 JNIEXPORT jlong JNICALL

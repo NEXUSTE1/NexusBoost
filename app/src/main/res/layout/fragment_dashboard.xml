@@ -111,6 +111,47 @@
             </LinearLayout>
         </LinearLayout>
 
+        <!-- 1-TAP BATTERY SAVER WARNING BANNER (Visible only when Battery Saver is throttling CPU/GPU) -->
+        <LinearLayout
+            android:id="@+id/cardBatterySaverAlert"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="14dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="14dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="⚠ พบโหมดประหยัดแบตเตอรี่เปิดอยู่ — กำลังลดความเร็ว CPU/GPU!"
+                android:textColor="@color/nexus_amber"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvBatterySaverDesc"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Android จะลดคล็อก CPU/GPU และลดเฟรมเรตเกมลงอัตโนมัติเมื่อเปิดประหยัดแบต กดปุ่มด้านล่างเพื่อปิดทันทีครับ"
+                android:textColor="@color/nexus_text_secondary"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/btnFixBatterySaver"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_btn_amber"
+                android:text="ปิดประหยัดแบตเตอรี่ทันที (ปลดล็อก CPU/GPU)"
+                android:textAllCaps="false"
+                android:textColor="@color/nexus_amber"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
         <!-- Hero Smoothness Gauge & One-Tap Smart Boost Card -->
         <LinearLayout
             android:layout_width="match_parent"
@@ -132,7 +173,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="-6dp"
                 android:gravity="center"
-                android:text="วิเคราะห์แบบเรียลไทม์ด้วย Nexus v2.2.0 NX2 + Lock-Free Ring"
+                android:text="วิเคราะห์แบบเรียลไทม์ด้วย Nexus v2.4.0 (6x NX2 + Shizuku Real FPS)"
                 android:textColor="@color/nexus_text_secondary"
                 android:textSize="12sp" />
 
@@ -253,7 +294,7 @@
                 android:textSize="13sp" />
         </LinearLayout>
 
-        <!-- Live Frame Pacing Graph Card -->
+        <!-- Live Frame Pacing / Real SurfaceFlinger Game FPS Graph Card -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -269,12 +310,13 @@
                 android:orientation="horizontal">
 
                 <TextView
+                    android:id="@+id/tvFpsTitle"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="ความลื่นไหลเฟรมเรต (Live Frame Pacing)"
+                    android:text="UI Refresh Rate (หน้าต่างแอป — ไม่ใช่ FPS ในเกม)"
                     android:textColor="@color/nexus_text_primary"
-                    android:textSize="14sp"
+                    android:textSize="13sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -286,6 +328,15 @@
                     android:textSize="15sp"
                     android:textStyle="bold" />
             </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvFpsSourceNote"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="ค่านี้วัดเฉพาะหน้าต่างแอปนี้เท่านั้น • เชื่อมต่อ Shizuku ในแท็บ 'เร่งเกม' เพื่อวัด FPS เกมจริงด้วย SurfaceFlinger + Nexus NX2"
+                android:textColor="@color/nexus_amber"
+                android:textSize="11sp" />
 
             <com.nexus.androidoptimizer.ui.views.FrameGraphView
                 android:id="@+id/frameGraphView"

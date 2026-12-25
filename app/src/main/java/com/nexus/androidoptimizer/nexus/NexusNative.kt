@@ -56,6 +56,15 @@ data class ContinuousDaemonDecision(
     val aggressivenessScore: Int,
 )
 
+data class SurfaceFlingerFpsResult(
+    val validIntervals: Long,
+    val realFps: Float,
+    val avgFrameUs: Long,
+    val worstSpikeUs: Long,
+    val jankFrames: Long,
+    val gameSmoothnessScore: Int,
+)
+
 data class NativeBenchmarkResult(
     val allPassed: Boolean,
     val ringKopsPerSec: Long,
@@ -69,8 +78,8 @@ data class NativeBenchmarkResult(
 )
 
 /**
- * Thread-safe JNI bridge to libnexus_opt.so compiled directly from Nexus v2.3.0
- * (.nx2, .nxi, and domain_os.py freestanding primitives).
+ * Thread-safe JNI bridge to libnexus_opt.so compiled directly from Nexus v2.4.0
+ * (6x .nx2, 2x .nxi, and domain_os.py freestanding primitives).
  * Includes an exact Kotlin mirror fallback for JVM unit testing without Android Bionic.
  */
 object NexusNative {
@@ -98,6 +107,7 @@ object NexusNative {
     // --- Native JNI entrypoints ---
     @JvmStatic external fun nativeGetEngineInfo(): String
     @JvmStatic external fun nativeAnalyzeFrames(frameUs: LongArray, budgetUs: Long, outStats: LongArray): Long
+    @JvmStatic external fun nativeAnalyzeSurfaceFlingerFps(timestampsNs: LongArray, budgetUs: Long, outSf: LongArray): Long
     @JvmStatic external fun nativeClassifyMemory(
         totalKb: Long,
         availKb: Long,
@@ -154,7 +164,7 @@ object NexusNative {
         return if (isNativeLoaded) {
             nativeGetEngineInfo()
         } else {
-            "Nexus v2.1.1 Reference Fallback (JVM Mode)"
+            "Nexus v2.4.0 Reference Fallback (JVM Mode)"
         }
     }
 
@@ -212,6 +222,77 @@ object NexusNative {
             fallbackAnalyzeFrames(frameUs, budgetUs, out)
         }
         return parseFrameStats(out)
+    }
+
+    /** Calls compiled Nexus NX2 kernel `surfaceflinger_fps.nx2` (`nx_analyze_surfaceflinger_fps`). */
+    fun analyzeSurfaceFlingerFps(timestampsNs: LongArray, budgetUs: Long): SurfaceFlingerFpsResult {
+        val out = LongArray(6)
+        if (isNativeLoaded) {
+            nativeAnalyzeSurfaceFlingerFps(timestampsNs, budgetUs, out)
+        } else {
+            fallbackAnalyzeSurfaceFlingerFps(timestampsNs, budgetUs, out)
+        }
+        return SurfaceFlingerFpsResult(
+            validIntervals = out[0],
+            realFps = out[1] / 10f,
+            avgFrameUs = out[2],
+            worstSpikeUs = out[3],
+            jankFrames = out[4],
+            gameSmoothnessScore = out[5].toInt().coerceIn(0, 100),
+        )
+    }
+
+    private fun fallbackAnalyzeSurfaceFlingerFps(timestampsNs: LongArray, budgetUs: Long, outSf: LongArray): Long {
+        val safeBudget = if (budgetUs <= 1000L) 16_667L else budgetUs
+        if (timestampsNs.size < 2 || outSf.size < 6) {
+            if (outSf.size >= 6) {
+                for (i in 0 until 6) outSf[i] = 0L
+            }
+            return 0L
+        }
+        val maxValidTs = 8_000_000_000_000_000_000L
+        var prevTs = 0L
+        var hasPrev = false
+        var totalDtUs = 0L
+        var intervals = 0L
+        var worstUs = 0L
+        var jankCnt = 0L
+        val jankThresh = safeBudget + 4000L
+
+        for (ts in timestampsNs) {
+            if (ts > 0L && ts < maxValidTs) {
+                if (hasPrev && ts > prevTs) {
+                    val dtUs = (ts - prevTs) / 1000L
+                    if (dtUs in 2000L..500_000L) {
+                        totalDtUs += dtUs
+                        intervals++
+                        if (dtUs > worstUs) worstUs = dtUs
+                        if (dtUs > jankThresh) jankCnt++
+                    }
+                }
+                prevTs = ts
+                hasPrev = true
+            }
+        }
+        if (intervals <= 0L) {
+            for (i in 0 until 6) outSf[i] = 0L
+            return 0L
+        }
+        val avgUs = totalDtUs / intervals
+        val safeAvg = if (avgUs <= 1000L) 1000L else avgUs
+        val fpsX10 = clamp(10_000_000L / safeAvg, 10L, 2400L)
+        val targetFpsX10 = clamp(10_000_000L / safeBudget, 240L, 2400L)
+        val fpsRatioScore = clamp((fpsX10 * 100L) / targetFpsX10, 0L, 100L)
+        val jankPen = clamp((jankCnt * 40L) / intervals, 0L, 40L)
+        val score = clamp(fpsRatioScore - jankPen, 0L, 100L)
+
+        outSf[0] = intervals
+        outSf[1] = fpsX10
+        outSf[2] = avgUs
+        outSf[3] = worstUs
+        outSf[4] = jankCnt
+        outSf[5] = score
+        return fpsX10
     }
 
     fun classifyMemory(

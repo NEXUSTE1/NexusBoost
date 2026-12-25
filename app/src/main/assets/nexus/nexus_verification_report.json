@@ -78,6 +78,21 @@
         "parallel_loops_emitted": 0,
         "strict_fp_seq_reductions": 0
       }
+    },
+    "surfaceflinger_fps": {
+      "entry": "nx_analyze_surfaceflinger_fps",
+      "differential_cases_passed": 86,
+      "wpo": {
+        "inlined_calls": 0,
+        "dead_functions_eliminated": []
+      },
+      "codegen": {
+        "bce_eliminated": 1,
+        "bce_kept": 12,
+        "simd_loops_emitted": 0,
+        "parallel_loops_emitted": 0,
+        "strict_fp_seq_reductions": 0
+      }
     }
   },
   "nxi_kernels": {

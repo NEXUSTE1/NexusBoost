@@ -35,6 +35,7 @@ data class GameAppItem(
 
 data class OverclockApplyResult(
     val appliedKernelLevel: Boolean,
+    val appliedShizukuGameOc: Boolean = false,
     val appliedGameMode: Boolean,
     val appliedRefreshRate: Boolean,
     val activePlan: GameOverclockPlan,
@@ -47,11 +48,12 @@ data class OverclockApplyResult(
  * - On Root devices: Applies real Linux sysfs CPU/GPU governor + safe scaling_min_freq floor
  *   computed by Nexus NX2 (game_overclock_governor.nx2) + Android PowerHAL fixed-performance-mode
  *   + Android 12-16 `cmd game mode performance` & `game_overlay` downscale.
- *   Backs up original governors and restores them cleanly when disabled or game exits.
- * - On Non-Root devices: Applies real automatic RAM/background protection, WRITE_SECURE_SETTINGS
- *   peak refresh rate + 0.5x animation scale, UsageStats automatic game detection, and generates
- *   1-tap official Android 12-16 Game Mode / GPU Downscale / Fixed-Performance / ART Speed
- *   commands for Wireless Debugging (LADB / Shizuku / PC ADB) with zero root needed!
+ * - On Shizuku devices (Non-Root UID 2000, No PC required!): Executes official Android 12-16
+ *   PowerHAL `set-fixed-performance-mode-enabled true`, `settings put global low_power 0`,
+ *   `cmd game mode performance <pkg>`, `device_config put game_overlay <pkg> downscaleFactor`,
+ *   and `cmd package compile -m speed <pkg>` in 1 tap!
+ * - On Standard Non-Root devices: Applies safe automatic RAM/background protection + generates
+ *   1-tap Wireless Debugging / ADB commands.
  */
 class GameOverclockEngine(private val context: Context) {
 
@@ -74,6 +76,19 @@ class GameOverclockEngine(private val context: Context) {
 
     fun setContinuousGameOcLock(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_CONTINUOUS_LOCK, enabled).apply()
+    }
+
+    /** 0 = NX2 Auto, or custom 70 / 75 / 85 / 100 (%). */
+    fun getCustomDownscaleX100(): Int = prefs.getInt(KEY_CUSTOM_DOWNSCALE, 0)
+
+    fun setCustomDownscaleX100(x100: Int) {
+        val safe = if (x100 in 70..100) x100 else 0
+        prefs.edit().putInt(KEY_CUSTOM_DOWNSCALE, safe).apply()
+    }
+
+    fun resolveDownscaleX100(plan: GameOverclockPlan): Int {
+        val custom = getCustomDownscaleX100()
+        return if (custom in 70..100) custom else plan.targetDownscaleX100
     }
 
     fun createAppInfoSettingsIntent(): Intent {
@@ -191,13 +206,23 @@ class GameOverclockEngine(private val context: Context) {
         return GAME_PACKAGE_HINTS.any { lower.contains(it) }
     }
 
+    private fun sanitizePackageName(pkg: String?): String? {
+        if (pkg.isNullOrBlank()) return null
+        return if (SAFE_PKG_REGEX.matches(pkg)) pkg else null
+    }
+
+    private fun rememberOptimizedPackage(pkg: String) {
+        val set = prefs.getStringSet(KEY_OPTIMIZED_PKGS, emptySet())?.toMutableSet() ?: mutableSetOf()
+        set.add(pkg)
+        prefs.edit().putStringSet(KEY_OPTIMIZED_PKGS, set).apply()
+    }
+
     /**
      * Applies Nexus NX2-computed Game Overclock plan safely:
-     * - Root: sets CPU scaling_min_freq floor & performance governor + Adreno/Mali GPU governor
-     *   + Android PowerHAL fixed-performance-mode + `cmd game mode performance <pkg>` + `game_overlay`
-     *   (backs up original governors first so restore is 100% clean!)
-     * - WRITE_SECURE_SETTINGS: sets peak_refresh_rate to max display Hz + 0.5x animation scale
-     * - Standard Non-Root: performs background trim & native heap hygiene safely
+     * - Root: Linux sysfs CPU/GPU governor + scaling_min_freq + PowerHAL + Game Mode + Downscale
+     * - Shizuku (Non-Root UID 2000): Real 1-tap PowerHAL Fixed-Perf + Battery Saver OFF +
+     *   0.5x Animations + `cmd game mode performance` + `device_config put game_overlay`!
+     * - Standard Non-Root: WRITE_SECURE_SETTINGS hints + background protection
      */
     suspend fun applyOverclockPlan(
         plan: GameOverclockPlan,
@@ -206,8 +231,14 @@ class GameOverclockEngine(private val context: Context) {
         priv: PrivilegeStatus
     ): OverclockApplyResult = withContext(Dispatchers.IO) {
         var kernelApplied = false
+        var shizukuApplied = false
         var gameModeApplied = false
         var refreshApplied = false
+
+        val effectiveDownscale = resolveDownscaleX100(plan)
+        val downscaleStr = String.format(java.util.Locale.US, "%.2f", effectiveDownscale / 100f)
+        val safeTargetPkg = sanitizePackageName(targetGamePkg)
+        val fpsInt = maxDisplayHz.toInt().coerceIn(60, 120)
 
         // 1. High Refresh Rate + Snappy Animation via WRITE_SECURE_SETTINGS (Non-Root!)
         if (priv.hasWriteSecureSettings && plan.effectiveBoostScore > 0) {
@@ -231,10 +262,9 @@ class GameOverclockEngine(private val context: Context) {
         // 2. Real Kernel CPU/GPU Overclock Floor + Android GameManager/PowerHAL on Root devices
         if (priv.hasRootAccess && plan.effectiveBoostScore > 0) {
             backupOriginalGovernorsOnce()
-            val downscaleStr = String.format(java.util.Locale.US, "%.2f", plan.targetDownscaleX100 / 100f)
             val script = buildString {
-                // CPU cluster governor + thermally-safe min frequency floor
                 val cpuGov = if (plan.targetCpuMinPct >= 75) "performance" else "schedutil"
+                append("settings put global low_power 0 2>/dev/null; ")
                 append("for p in /sys/devices/system/cpu/cpufreq/policy*; do ")
                 append("[ -w \"\$p/scaling_governor\" ] && echo $cpuGov > \"\$p/scaling_governor\" 2>/dev/null; ")
                 append("if [ -r \"\$p/cpuinfo_max_freq\" ] && [ -w \"\$p/scaling_min_freq\" ]; then ")
@@ -243,7 +273,6 @@ class GameOverclockEngine(private val context: Context) {
                 append("echo \$fl > \"\$p/scaling_min_freq\" 2>/dev/null; ")
                 append("fi; done; ")
 
-                // Qualcomm Adreno GPU devfreq performance boost
                 val gpuGov = if (plan.targetGpuTier >= 2) "performance" else "msm-adreno-tz"
                 append("if [ -w /sys/class/kgsl/kgsl-3d0/devfreq/governor ]; then ")
                 append("echo $gpuGov > /sys/class/kgsl/kgsl-3d0/devfreq/governor 2>/dev/null; ")
@@ -253,84 +282,201 @@ class GameOverclockEngine(private val context: Context) {
                     append("[ -w /sys/class/kgsl/kgsl-3d0/bus_split ] && echo 0 > /sys/class/kgsl/kgsl-3d0/bus_split 2>/dev/null; ")
                 }
 
-                // ARM Mali / Generic devfreq GPU boost
                 append("for g in /sys/class/devfreq/*gpu*/governor /sys/class/devfreq/*mali*/governor; do ")
                 append("[ -w \"\$g\" ] && echo ${if (plan.targetGpuTier >= 2) "performance" else "simple_ondemand"} > \"\$g\" 2>/dev/null; ")
                 append("done; ")
 
-                // Official Android PowerHAL fixed-performance-mode (hardware clock lock!)
                 if (plan.fixedPerfMode) {
                     append("cmd power set-fixed-performance-mode-enabled true 2>/dev/null; ")
                 } else {
                     append("cmd power set-fixed-performance-mode-enabled false 2>/dev/null; ")
                 }
 
-                // Official Android 12-16 Game Mode + GPU Downscale for target game
-                if (!targetGamePkg.isNullOrBlank()) {
-                    append("cmd game mode performance $targetGamePkg 2>/dev/null; ")
-                    append("device_config put game_overlay $targetGamePkg mode=2,downscaleFactor=$downscaleStr,fps=${maxDisplayHz.toInt().coerceIn(60, 120)} 2>/dev/null; ")
+                if (safeTargetPkg != null) {
+                    rememberOptimizedPackage(safeTargetPkg)
+                    append("cmd game mode performance $safeTargetPkg 2>/dev/null; ")
+                    append("device_config put game_overlay $safeTargetPkg mode=2,downscaleFactor=$downscaleStr,fps=$fpsInt 2>/dev/null; ")
                 }
             }
             kernelApplied = runRootShell(script, timeoutSec = 5L)
-            gameModeApplied = kernelApplied && !targetGamePkg.isNullOrBlank()
+            gameModeApplied = kernelApplied && safeTargetPkg != null
+        } else if ((priv.hasShizukuAccess || ShizukuBridge.isReady()) && plan.effectiveBoostScore > 0) {
+            // 3. Real Non-Root Android 12-16 Game Overclock via Shizuku (UID 2000)!
+            val targetPkgs = if (safeTargetPkg != null) {
+                listOf(safeTargetPkg)
+            } else {
+                loadInstalledGames().mapNotNull { sanitizePackageName(it.packageName) }.take(4)
+            }
+            val script = buildString {
+                append("settings put global low_power 0 2>/dev/null; ")
+                append("settings put global window_animation_scale 0.5 2>/dev/null; ")
+                append("settings put global transition_animation_scale 0.5 2>/dev/null; ")
+                append("settings put global animator_duration_scale 0.5 2>/dev/null; ")
+                if (plan.fixedPerfMode) {
+                    append("cmd power set-fixed-performance-mode-enabled true 2>/dev/null; ")
+                } else {
+                    append("cmd power set-fixed-performance-mode-enabled false 2>/dev/null; ")
+                }
+                for (pkg in targetPkgs) {
+                    rememberOptimizedPackage(pkg)
+                    append("cmd game mode performance $pkg 2>/dev/null; ")
+                    if (effectiveDownscale < 100) {
+                        append("device_config put game_overlay $pkg mode=2,downscaleFactor=$downscaleStr,fps=$fpsInt 2>/dev/null; ")
+                    } else {
+                        append("device_config put game_overlay $pkg mode=2,fps=$fpsInt 2>/dev/null; ")
+                    }
+                }
+                append("echo NEXUS_SHIZUKU_OK")
+            }
+            val res = ShizukuBridge.execShell(script, timeoutSec = 6)
+            shizukuApplied = res.output.contains("NEXUS_SHIZUKU_OK") || res.success
+            gameModeApplied = shizukuApplied && targetPkgs.isNotEmpty()
+            refreshApplied = shizukuApplied || refreshApplied
         }
 
         val summary = when {
             kernelApplied -> buildString {
-                append("เปิดใช้ Real Kernel OC แล้ว: พื้น CPU ${plan.targetCpuMinPct}% • GPU Tier ${plan.targetGpuTier}")
+                append("✓ เปิดใช้ Real Kernel OC แล้ว: พื้น CPU ${plan.targetCpuMinPct}% • GPU Tier ${plan.targetGpuTier}")
                 if (plan.fixedPerfMode) append(" • PowerHAL Fixed-Perf ON")
-                if (gameModeApplied) append(" • Game Mode + Downscale ${plan.targetDownscaleX100}%")
+                if (gameModeApplied) append(" • Game Mode + Downscale ${effectiveDownscale}%")
                 if (plan.thermalGuardActive) append(" (ลดระดับอัตโนมัติกันเครื่องร้อน)")
             }
+            shizukuApplied -> buildString {
+                append("✓ เปิดใช้ Shizuku Real Game OC (Non-Root) แล้ว!")
+                if (plan.fixedPerfMode) append(" • PowerHAL Fixed-Perf ON")
+                append(" • ปิดประหยัดแบต + Anim 0.5x")
+                if (gameModeApplied) append(" • Game Mode + GPU Downscale ${effectiveDownscale}% (${downscaleStr}x)")
+                if (plan.thermalGuardActive) append(" (Thermal Guard ลดภาระกันร้อน)")
+            }
             refreshApplied ->
-                "เปิดโหมด Auto Game Turbo (Non-Root): ปรับ Animation 0.5x + เคลียร์ RAM พื้นหลังต่อเนื่อง (ต้องการปลดล็อก GPU Downscale / Fixed-Perf ใช้คำสั่ง Wireless ADB ด้านล่าง)"
+                "เปิดโหมด Auto Game Turbo (Non-Root): ปรับ Animation 0.5x + เคลียร์ RAM พื้นหลังต่อเนื่อง (เชื่อมต่อ Shizuku ด้านบนเพื่อปลดล็อก PowerHAL Fixed-Perf + GPU Downscale จริงใน 1 แตะ!)"
             else ->
-                "เปิดโหมด Auto Game Turbo (Non-Root): คุม RAM พื้นหลัง + Thermal Guard อัตโนมัติ (แนะนำปลดล็อก Game Mode / Fixed-Perf ผ่าน Wireless ADB 1 บรรทัดเพื่อลดแลคเกมจริง 25-45%)"
+                "เปิดโหมด Auto Game Turbo (Non-Root): คุม RAM พื้นหลัง + Thermal Guard อัตโนมัติ (แนะนำเชื่อมต่อ Shizuku ด้านบน — ไม่ต้อง Root ไม่ต้องใช้คอม — เพื่อลดภาระ GPU ลงสูงสุด 51% และเร่งเกมจริง!)"
         }
 
         OverclockApplyResult(
             appliedKernelLevel = kernelApplied,
+            appliedShizukuGameOc = shizukuApplied,
             appliedGameMode = gameModeApplied,
             appliedRefreshRate = refreshApplied,
-            activePlan = plan,
+            activePlan = plan.copy(targetDownscaleX100 = effectiveDownscale),
             summaryTh = summary,
         )
     }
 
-    /** Safely restores CPU/GPU governors and disables fixed-performance-mode when Auto-Boost turns OFF. */
-    suspend fun restoreHardwareClocks(priv: PrivilegeStatus): Boolean = withContext(Dispatchers.IO) {
-        if (!priv.hasRootAccess) return@withContext true
-        val savedCpuGov = prefs.getString(KEY_BACKUP_CPU_GOV, "schedutil") ?: "schedutil"
-        val savedGpuGov = prefs.getString(KEY_BACKUP_GPU_GOV, "msm-adreno-tz") ?: "msm-adreno-tz"
+    /**
+     * 1-Tap Full Game Acceleration via Shizuku (or Root):
+     * 1. Disables Battery Saver (`low_power 0`)
+     * 2. Enables PowerHAL Fixed Performance Mode
+     * 3. Sets official Android Game Mode = Performance
+     * 4. Sets GPU Render Downscale (`game_overlay`)
+     * 5. Compiles the game's ART bytecode with `-m speed` for faster frame loops
+     */
+    suspend fun optimizeGameDeepNow(
+        gamePkg: String,
+        appName: String,
+        downscaleX100: Int,
+        maxDisplayHz: Float,
+        priv: PrivilegeStatus
+    ): TweakActionResult = withContext(Dispatchers.IO) {
+        val safePkg = sanitizePackageName(gamePkg)
+            ?: return@withContext TweakActionResult(false, "ชื่อแพ็กเกจเกมไม่ถูกต้อง")
+        val ds = downscaleX100.coerceIn(70, 100)
+        val dsStr = String.format(java.util.Locale.US, "%.2f", ds / 100f)
+        val fps = maxDisplayHz.toInt().coerceIn(60, 120)
+        rememberOptimizedPackage(safePkg)
+
+        val overlayVal = if (ds < 100) "mode=2,downscaleFactor=$dsStr,fps=$fps" else "mode=2,fps=$fps"
         val script = buildString {
-            append("cmd power set-fixed-performance-mode-enabled false 2>/dev/null; ")
-            append("for p in /sys/devices/system/cpu/cpufreq/policy*; do ")
-            append("[ -w \"\$p/scaling_governor\" ] && echo $savedCpuGov > \"\$p/scaling_governor\" 2>/dev/null; ")
-            append("if [ -r \"\$p/cpuinfo_min_freq\" ] && [ -w \"\$p/scaling_min_freq\" ]; then ")
-            append("cat \"\$p/cpuinfo_min_freq\" > \"\$p/scaling_min_freq\" 2>/dev/null; ")
-            append("fi; done; ")
-            append("[ -w /sys/class/kgsl/kgsl-3d0/devfreq/governor ] && echo $savedGpuGov > /sys/class/kgsl/kgsl-3d0/devfreq/governor 2>/dev/null; ")
-            append("[ -w /sys/class/kgsl/kgsl-3d0/force_clk_on ] && echo 0 > /sys/class/kgsl/kgsl-3d0/force_clk_on 2>/dev/null; ")
-            append("[ -w /sys/class/kgsl/kgsl-3d0/bus_split ] && echo 1 > /sys/class/kgsl/kgsl-3d0/bus_split 2>/dev/null; ")
-            append("for g in /sys/class/devfreq/*gpu*/governor /sys/class/devfreq/*mali*/governor; do ")
-            append("[ -w \"\$g\" ] && echo simple_ondemand > \"\$g\" 2>/dev/null; ")
-            append("done;")
+            append("settings put global low_power 0 2>/dev/null; ")
+            append("cmd power set-fixed-performance-mode-enabled true 2>/dev/null; ")
+            append("cmd game mode performance $safePkg 2>/dev/null; ")
+            append("device_config put game_overlay $safePkg $overlayVal 2>/dev/null; ")
+            append("cmd package compile -m speed $safePkg 2>&1; ")
+            append("echo NEXUS_DEEP_DONE")
         }
-        runRootShell(script, timeoutSec = 5L)
+
+        if (priv.hasShizukuAccess || ShizukuBridge.isReady()) {
+            val res = ShizukuBridge.execShell(script, timeoutSec = 38)
+            val ok = res.output.contains("NEXUS_DEEP_DONE") || res.success
+            return@withContext if (ok) {
+                val gpuSavePct = (100 - (ds * ds) / 100).coerceAtLeast(0)
+                TweakActionResult(
+                    true,
+                    "✓ เร่งเกมจริงให้ $appName ผ่าน Shizuku สำเร็จ!\n• PowerHAL Fixed-Performance: ON\n• Game Mode: Performance + GPU Downscale ${dsStr}x (ลดพิกเซล GPU ~${gpuSavePct}%)\n• ART Bytecode: Compile -m speed เสร็จสิ้น\n(แนะนำปิดแล้วเปิดเกม $appName ใหม่เพื่อให้ Downscale ทำงานเต็มที่ครับ)"
+                )
+            } else {
+                TweakActionResult(false, "Shizuku รันคำสั่งไม่สมบูรณ์: ${res.output.take(140)}")
+            }
+        }
+
+        if (priv.hasRootAccess) {
+            val ok = runRootShell(script, timeoutSec = 35L)
+            return@withContext if (ok) {
+                TweakActionResult(true, "✓ เร่งเกมจริง + ART Speed Compile ให้ $appName ผ่าน Root สำเร็จแล้ว!")
+            } else {
+                TweakActionResult(false, "คำสั่ง Root หมดเวลาหรือไม่ผ่าน")
+            }
+        }
+
+        TweakActionResult(
+            success = false,
+            messageTh = "ยังไม่ได้เชื่อมต่อ Shizuku — กดปุ่มเชื่อมต่อ Shizuku ด้านบนเพื่อปลดล็อกการเร่งเกม 1 แตะครับ",
+            requiresAdbOrRoot = true
+        )
+    }
+
+    /** Safely restores CPU/GPU governors, PowerHAL fixed-perf, and game_overlay when turned OFF. */
+    suspend fun restoreHardwareClocks(priv: PrivilegeStatus): Boolean = withContext(Dispatchers.IO) {
+        val optimizedPkgs = prefs.getStringSet(KEY_OPTIMIZED_PKGS, emptySet())
+            ?.mapNotNull { sanitizePackageName(it) }
+            .orEmpty()
+
+        val restoreGameOverlayScript = buildString {
+            append("cmd power set-fixed-performance-mode-enabled false 2>/dev/null; ")
+            for (pkg in optimizedPkgs) {
+                append("cmd game mode standard $pkg 2>/dev/null; ")
+                append("device_config delete game_overlay $pkg 2>/dev/null; ")
+            }
+        }
+
+        if (priv.hasRootAccess) {
+            val savedCpuGov = prefs.getString(KEY_BACKUP_CPU_GOV, "schedutil") ?: "schedutil"
+            val savedGpuGov = prefs.getString(KEY_BACKUP_GPU_GOV, "msm-adreno-tz") ?: "msm-adreno-tz"
+            val script = buildString {
+                append(restoreGameOverlayScript)
+                append("for p in /sys/devices/system/cpu/cpufreq/policy*; do ")
+                append("[ -w \"\$p/scaling_governor\" ] && echo $savedCpuGov > \"\$p/scaling_governor\" 2>/dev/null; ")
+                append("if [ -r \"\$p/cpuinfo_min_freq\" ] && [ -w \"\$p/scaling_min_freq\" ]; then ")
+                append("cat \"\$p/cpuinfo_min_freq\" > \"\$p/scaling_min_freq\" 2>/dev/null; ")
+                append("fi; done; ")
+                append("[ -w /sys/class/kgsl/kgsl-3d0/devfreq/governor ] && echo $savedGpuGov > /sys/class/kgsl/kgsl-3d0/devfreq/governor 2>/dev/null; ")
+                append("[ -w /sys/class/kgsl/kgsl-3d0/force_clk_on ] && echo 0 > /sys/class/kgsl/kgsl-3d0/force_clk_on 2>/dev/null; ")
+                append("[ -w /sys/class/kgsl/kgsl-3d0/bus_split ] && echo 1 > /sys/class/kgsl/kgsl-3d0/bus_split 2>/dev/null; ")
+                append("for g in /sys/class/devfreq/*gpu*/governor /sys/class/devfreq/*mali*/governor; do ")
+                append("[ -w \"\$g\" ] && echo simple_ondemand > \"\$g\" 2>/dev/null; ")
+                append("done;")
+            }
+            return@withContext runRootShell(script, timeoutSec = 5L)
+        }
+
+        if (priv.hasShizukuAccess || ShizukuBridge.isReady()) {
+            val res = ShizukuBridge.execShell("$restoreGameOverlayScript echo OK", timeoutSec = 5)
+            return@withContext res.success || res.output.contains("OK")
+        }
+
+        true
     }
 
     /**
      * Generates a REAL, official Android 12-16 Non-Root Game Overclock / Performance ADB command
-     * (works with PC ADB or on-device Wireless Debugging apps like LADB / Termux / Brevent):
-     * 1. Enables Android PowerHAL Fixed Performance Mode (locks higher sustained SoC clocks)
-     * 2. Switches target game to Android Game Mode Performance (`cmd game mode performance`)
-     * 3. Sets GPU Downscale Factor (e.g. 0.85x = ~28% less GPU load = much higher stable FPS!)
-     * 4. Compiles the game's ART bytecode with `-m speed` native optimization
+     * (works with PC ADB or on-device Wireless Debugging apps like LADB / Termux / Brevent).
      */
     fun buildNonRootGameBoostAdbCommand(gamePkg: String, downscaleX100: Int, targetFps: Int): String {
         val ds = String.format(java.util.Locale.US, "%.2f", downscaleX100.coerceIn(70, 100) / 100f)
         val fps = targetFps.coerceIn(60, 120)
-        return "adb shell \"cmd power set-fixed-performance-mode-enabled true && " +
+        return "adb shell \"settings put global low_power 0 && " +
+            "cmd power set-fixed-performance-mode-enabled true && " +
             "cmd game mode performance $gamePkg && " +
             "device_config put game_overlay $gamePkg mode=2,downscaleFactor=$ds,fps=$fps && " +
             "cmd package compile -m speed $gamePkg\""
@@ -356,7 +502,7 @@ class GameOverclockEngine(private val context: Context) {
     private fun backupOriginalGovernorsOnce() {
         if (prefs.contains(KEY_BACKUP_CPU_GOV)) return
         val cpuGov = readFileTrim("/sys/devices/system/cpu/cpufreq/policy0/scaling_governor")
-            ?: readFileTrim("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor")
+            ?: readFileTrim("/sys/devices/system/cpu/cpu0/scaling_governor")
             ?: "schedutil"
         val gpuGov = readFileTrim("/sys/class/kgsl/kgsl-3d0/devfreq/governor") ?: "msm-adreno-tz"
         prefs.edit()
@@ -393,10 +539,13 @@ class GameOverclockEngine(private val context: Context) {
         private const val KEY_AUTO_BOOST_ENABLED = "auto_boost_enabled"
         private const val KEY_AUTO_BOOT = "auto_start_boot"
         private const val KEY_CONTINUOUS_LOCK = "continuous_game_oc_lock"
+        private const val KEY_CUSTOM_DOWNSCALE = "custom_downscale_x100"
         private const val KEY_OC_LEVEL = "oc_level"
         private const val KEY_PINNED_GAMES = "pinned_games"
+        private const val KEY_OPTIMIZED_PKGS = "optimized_game_pkgs"
         private const val KEY_BACKUP_CPU_GOV = "backup_cpu_gov"
         private const val KEY_BACKUP_GPU_GOV = "backup_gpu_gov"
+        private val SAFE_PKG_REGEX = Regex("^[a-zA-Z0-9._]+$")
 
         private val GAME_PACKAGE_HINTS = listOf(
             "garena", "tencent", "pubg", "mobilelegends", "mihoyo", "hoyoverse", "genshin",

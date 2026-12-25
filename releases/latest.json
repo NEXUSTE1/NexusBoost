@@ -1,9 +1,9 @@
 {
-  "version": "2.3.0",
-  "versionCode": 230,
-  "apkUrl": "https://raw.githubusercontent.com/NEXUSTE1/NexusBoost/main/releases/NexusBoost-v2.3.0-release.apk",
-  "sha256": "60e534bbd4e432f81254fc68a85dadaf8f0a3982539cd2fdbf3d0c5f3888e30d",
-  "sizeBytes": 525083,
-  "releasePageUrl": "https://github.com/NEXUSTE1/NexusBoost/releases/tag/v2.3.0",
-  "releaseNotes": "• ใหม่! Nexus NX2 Continuous OC Daemon (continuous_oc_daemon.nx2): โหมด 'ล็อก Overclock เกมต่อเนื่อง' ทำงานอัตโนมัติใน Roblox และทุกเกมโดยไม่ต้องกดมือซ้ำและไม่ต้องใช้ Usage Access!\n• แก้ปัญหา Android 13–16 Restricted Settings (การตั้งค่าที่จำกัด) พร้อมปุ่มทางลัดเปิดหน้าข้อมูลแอป 1 แตะ\n• เพิ่มปุ่ม 'เร่งทันที / ปิด' บนแถบแจ้งเตือนขณะเล่นเกม พร้อมนับ RAM ที่คืนสะสมแบบเรียลไทม์\n• คงระบบ Thermal Guard ลดความร้อนอัตโนมัติไม่ให้เฟรมตกหนัก"
+  "version": "2.4.0",
+  "versionCode": 240,
+  "apkUrl": "https://raw.githubusercontent.com/NEXUSTE1/NexusBoost/main/releases/NexusBoost-v2.4.0-release.apk",
+  "sha256": "59a61216de79a05a76fc299e9fd3a9acf95802f25bafdecbad5692344a579b6c",
+  "sizeBytes": 562657,
+  "releasePageUrl": "https://github.com/NEXUSTE1/NexusBoost/releases/tag/v2.4.0",
+  "releaseNotes": "• ใหม่! เชื่อมต่อ Shizuku 1 แตะ (ไม่ต้อง Root / ไม่ต้องใช้คอม): สั่ง Android 12–16 เปิด PowerHAL Fixed-Performance, Game Mode Performance, ลดความละเอียด GPU Downscale 0.70x–1.0x (-51% โหลดการ์ดจอ) และคอมไพล์เกม ART Speed Compile (-m speed) ได้จริงทันที!\n• ใหม่! เคอร์เนล Nexus NX2 ตัวที่ 6 (surfaceflinger_fps.nx2): วัด FPS เกมจริงจาก SurfaceFlinger เมื่อเชื่อม Shizuku และแยกป้าย UI Refresh Rate ชัดเจนไม่หลอกตาเมื่อยังไม่เชื่อม\n• ใหม่! ป้ายเตือนและปุ่มปิดโหมดประหยัดแบตเตอรี่ 1 แตะบนแดชบอร์ด เพื่อปลดล็อกความเร็ว CPU/GPU\n• ปรับปรุง Smart Boost + Continuous OC ผ่าน Shizuku หยุดแอปพื้นหลังหนักๆ ที่ไม่ได้ยกเว้นได้ลึกและลื่นขึ้นจริง"
 }

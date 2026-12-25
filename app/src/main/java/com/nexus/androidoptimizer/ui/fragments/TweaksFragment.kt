@@ -57,8 +57,8 @@ class TweaksFragment : Fragment() {
         }
 
         binding.btnArtDexopt.setOnClickListener {
-            val hasRoot = viewModel.uiState.value.privilegeStatus?.hasRootAccess == true
-            if (hasRoot) {
+            val priv = viewModel.uiState.value.privilegeStatus
+            if (priv?.hasShizukuAccess == true || priv?.hasRootAccess == true) {
                 viewModel.runRootCommand("cmd package bg-dexopt-job", "ART Speed Optimization")
             } else {
                 copyToClipboard("ART Speed Optimization", AndroidOptimizerEngine.ADB_ART_SPEED_CMD)
@@ -66,8 +66,8 @@ class TweaksFragment : Fragment() {
         }
 
         binding.btnTrimSystemCaches.setOnClickListener {
-            val hasRoot = viewModel.uiState.value.privilegeStatus?.hasRootAccess == true
-            if (hasRoot) {
+            val priv = viewModel.uiState.value.privilegeStatus
+            if (priv?.hasShizukuAccess == true || priv?.hasRootAccess == true) {
                 viewModel.runRootCommand("pm trim-caches 999999999999", "System Cache Trim")
             } else {
                 copyToClipboard("System Cache Trim", AndroidOptimizerEngine.ADB_TRIM_CACHES_CMD)
@@ -84,11 +84,12 @@ class TweaksFragment : Fragment() {
                 viewModel.uiState.collect { state ->
                     val priv = state.privilegeStatus
                     if (priv != null) {
-                        val secureStr = if (priv.hasWriteSecureSettings) "✓ อนุญาตแล้ว (ปรับค่าได้ทันที)" else "✗ ยังไม่อนุญาต (ปลดล็อกผ่าน ADB ได้)"
-                        val rootStr = if (priv.hasRootAccess) "✓ พร้อมใช้งาน (Root)" else "• โหมดมาตรฐาน (Non-Root ปลอดภัย)"
+                        val shizukuStr = if (priv.hasShizukuAccess) "✓ เชื่อมต่อแล้ว (สั่งงานระบบจริง 1 แตะ ไม่ต้อง Root!)" else "✗ ยังไม่เชื่อมต่อ (เปิดในแท็บ 'เร่งเกม')"
+                        val secureStr = if (priv.hasWriteSecureSettings) "✓ อนุญาตแล้ว" else "✗ ยังไม่อนุญาต (หรือใช้ Shizuku แทนได้)"
+                        val rootStr = if (priv.hasRootAccess) "✓ พร้อมใช้งาน (Root)" else "• ไม่ได้ Root (ใช้ Shizuku แทนได้)"
                         val sustainedStr = if (priv.supportsSustainedPerformance) "✓ รองรับ Hardware Sustained API" else "• ใช้ Dynamic Window Hints"
                         binding.tvPrivilegeDetails.text =
-                            "• WRITE_SECURE_SETTINGS: $secureStr\n• สิทธิ์ Root (su): $rootStr\n• Sustained Performance: $sustainedStr"
+                            "• Shizuku (Non-Root Shell): $shizukuStr\n• WRITE_SECURE_SETTINGS: $secureStr\n• สิทธิ์ Root (su): $rootStr\n• Sustained Performance: $sustainedStr"
                         binding.tvAdbCommand.text = priv.adbGrantCommand
                     }
 

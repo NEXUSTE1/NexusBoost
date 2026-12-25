@@ -1,0 +1,85 @@
+; Nexus v2.4.0 (NX2) — Hardware SurfaceFlinger Real Game FPS & Latency Analyzer
+; Processes raw nanosecond frame-present timestamps from Android's SurfaceFlinger
+; (`dumpsys SurfaceFlinger --latency <layer>`) directly in compiled ARM64 C11 with BCE.
+; Filters sentinel INT64_MAX / zero entries and idle gaps to report TRUE Game FPS.
+
+(fn sf_clamp ((v i64) (lo i64) (hi i64)) i64
+  (ret (if (< v lo) lo (if (> v hi) hi v)))
+)
+
+; Inputs:
+;   timestamps_ns: sorted/sequential frame present timestamps in nanoseconds
+;   budget_us: target vsync budget in microseconds (e.g. 16667 for 60Hz)
+; out_sf (len >= 6):
+;   [0] valid_intervals (number of real game frame intervals measured)
+;   [1] real_fps_x10 (e.g. 134 = 13.4 FPS, 598 = 59.8 FPS)
+;   [2] avg_frame_us (average real game frame time in microseconds)
+;   [3] worst_spike_us (maximum frame spike in microseconds)
+;   [4] jank_frames (frames exceeding budget_us + 4000 us)
+;   [5] game_smoothness_score (0..100)
+(fn analyze_surfaceflinger_fps ((timestamps_ns (arr i64)) (budget_us i64) (out_sf (arr i64))) i64
+  (let n (len timestamps_ns))
+  (let safe_budget (if (<= budget_us 1000) 16667 budget_us))
+  (if (|| (< n 2) (< (len out_sf) 6))
+    (ret 0)
+  )
+  ; Filter out SurfaceFlinger sentinel INT64_MAX (~9.22e18) using threshold 8e18
+  (let max_valid_ts 8000000000000000000)
+  (let prev_ts 0)
+  (let has_prev 0)
+  (let total_dt_us 0)
+  (let intervals 0)
+  (let worst_us 0)
+  (let jank_cnt 0)
+  (let jank_thresh (+ safe_budget 4000))
+
+  (for i 0 (len timestamps_ns)
+    (let ts (get timestamps_ns i))
+    (if (&& (> ts 0) (< ts max_valid_ts))
+      ((if (&& (== has_prev 1) (> ts prev_ts))
+         ((let dt_us (/ (- ts prev_ts) 1000))
+          ; Accept real rendered frame intervals between 2ms (500 FPS) and 500ms (2 FPS)
+          (if (&& (>= dt_us 2000) (<= dt_us 500000))
+            ((set total_dt_us (+ total_dt_us dt_us))
+             (set intervals (+ intervals 1))
+             (if (> dt_us worst_us)
+               (set worst_us dt_us)
+             )
+             (if (> dt_us jank_thresh)
+               (set jank_cnt (+ jank_cnt 1))
+             ))
+          ))
+       )
+       (set prev_ts ts)
+       (set has_prev 1))
+    )
+  )
+
+  (if (<= intervals 0)
+    ((aset out_sf 0 0)
+     (aset out_sf 1 0)
+     (aset out_sf 2 0)
+     (aset out_sf 3 0)
+     (aset out_sf 4 0)
+     (aset out_sf 5 0)
+     (ret 0))
+  )
+
+  (let avg_us (/ total_dt_us intervals))
+  (let safe_avg (if (<= avg_us 1000) 1000 avg_us))
+  (let fps_x10 (sf_clamp (/ 10000000 safe_avg) 10 2400))
+
+  ; Smoothness score reflects BOTH real FPS ratio vs target display budget AND jank ratio
+  (let target_fps_x10 (sf_clamp (/ 10000000 safe_budget) 240 2400))
+  (let fps_ratio_score (sf_clamp (/ (* fps_x10 100) target_fps_x10) 0 100))
+  (let jank_pen (sf_clamp (/ (* jank_cnt 40) intervals) 0 40))
+  (let score (sf_clamp (- fps_ratio_score jank_pen) 0 100))
+
+  (aset out_sf 0 intervals)
+  (aset out_sf 1 fps_x10)
+  (aset out_sf 2 avg_us)
+  (aset out_sf 3 worst_us)
+  (aset out_sf 4 jank_cnt)
+  (aset out_sf 5 score)
+  (ret fps_x10)
+)

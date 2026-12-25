@@ -13,11 +13,8 @@
 #endif
 static inline int64_t nx_chk(int64_t i, int64_t n) { if ((uint64_t)i >= (uint64_t)n) abort(); return i; }
 
-int64_t nx_daemon_clamp(int64_t v, int64_t lo, int64_t hi);
 int64_t nx_step_continuous_daemon(int64_t oc_level, int64_t continuous_lock, int64_t detected_game, int64_t mem_pressure, int64_t avail_ram_mb, int64_t temp_c_x10, int64_t elapsed_since_sweep_ms, int64_t elapsed_since_clock_ms, int64_t *restrict out_cmd, int64_t out_cmd_len);
-NX_EXPORT int64_t nx_daemon_clamp(int64_t v, int64_t lo, int64_t hi) {
-    return (((v < lo)) ? (lo) : ((((v > hi)) ? (hi) : (v))));
-}
+int64_t nx_daemon_clamp(int64_t v, int64_t lo, int64_t hi);
 NX_EXPORT int64_t nx_step_continuous_daemon(int64_t oc_level, int64_t continuous_lock, int64_t detected_game, int64_t mem_pressure, int64_t avail_ram_mb, int64_t temp_c_x10, int64_t elapsed_since_sweep_ms, int64_t elapsed_since_clock_ms, int64_t *restrict out_cmd, int64_t out_cmd_len) {
     if ((out_cmd_len < 7)) {
     return 0;
@@ -93,4 +90,7 @@ NX_EXPORT int64_t nx_step_continuous_daemon(int64_t oc_level, int64_t continuous
     out_cmd[nx_chk(5, out_cmd_len)] = mode;
     out_cmd[nx_chk(6, out_cmd_len)] = aggr;
     return aggr;
+}
+NX_EXPORT int64_t nx_daemon_clamp(int64_t v, int64_t lo, int64_t hi) {
+    return (((v < lo)) ? (lo) : ((((v > hi)) ? (hi) : (v))));
 }

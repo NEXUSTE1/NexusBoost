@@ -1,6 +1,7 @@
 package com.nexus.androidoptimizer.ui
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.nexus.androidoptimizer.nexus.FrameAnalysis
@@ -8,6 +9,7 @@ import com.nexus.androidoptimizer.nexus.GameOverclockPlan
 import com.nexus.androidoptimizer.nexus.MemoryPressureResult
 import com.nexus.androidoptimizer.nexus.NativeBenchmarkResult
 import com.nexus.androidoptimizer.nexus.NexusNative
+import com.nexus.androidoptimizer.nexus.SurfaceFlingerFpsResult
 import com.nexus.androidoptimizer.nexus.SystemHealthPlan
 import com.nexus.androidoptimizer.system.AndroidOptimizerEngine
 import com.nexus.androidoptimizer.system.AppUpdater
@@ -23,6 +25,8 @@ import com.nexus.androidoptimizer.system.OverclockTier
 import com.nexus.androidoptimizer.system.PerformanceMode
 import com.nexus.androidoptimizer.system.PrivilegeStatus
 import com.nexus.androidoptimizer.system.ReleaseUpdateInfo
+import com.nexus.androidoptimizer.system.ShizukuBridge
+import com.nexus.androidoptimizer.system.ShizukuStatus
 import com.nexus.androidoptimizer.system.SystemTelemetryReader
 import com.nexus.androidoptimizer.system.TweakActionResult
 import com.nexus.androidoptimizer.system.UpdateCheckOutcome
@@ -42,6 +46,8 @@ data class OptimizerUiState(
     val telemetry: DeviceTelemetry? = null,
     val frameAnalysis: FrameAnalysis = FrameAnalysis(0, 16667, 16667, 0, 0, 100, 60f, 0),
     val frameHistoryUs: LongArray = LongArray(0),
+    val realGameFps: SurfaceFlingerFpsResult? = null,
+    val realGameFpsLayer: String? = null,
     val memoryPressure: MemoryPressureResult = MemoryPressureResult(0, 100, 0, 0, 0),
     val healthPlan: SystemHealthPlan = SystemHealthPlan(100, 100, 0, 100, 50, 0L),
     val overclockPlan: GameOverclockPlan = GameOverclockPlan(78, 2, 85, false, true, false, 90),
@@ -51,6 +57,10 @@ data class OptimizerUiState(
     val autoStartOnBoot: Boolean = true,
     val autoBoostLive: AutoBoostLiveStatus = AutoBoostLiveStatus(),
     val selectedOcTier: OverclockTier = OverclockTier.OVERCLOCK,
+    val customDownscaleX100: Int = 0, // 0 = NX2 Auto, else 70/75/85/100
+    val shizukuStatus: ShizukuStatus = ShizukuStatus.NOT_INSTALLED,
+    val shizukuFeedbackMsg: String = "",
+    val isOptimizingGamePkg: String? = null,
     val hasUsageStatsAccess: Boolean = false,
     val installedGames: List<GameAppItem> = emptyList(),
     val lastOcResult: OverclockApplyResult? = null,
@@ -65,7 +75,7 @@ data class OptimizerUiState(
     val benchmarkResult: NativeBenchmarkResult? = null,
     val engineInfo: String = NexusNative.engineInfo(),
     val verificationReportJson: String = "",
-    val selectedSourceFile: String = "continuous_oc_daemon.nx2",
+    val selectedSourceFile: String = "surfaceflinger_fps.nx2",
     val selectedSourceCode: String = "",
     // In-App OTA Updater state
     val isCheckingUpdate: Boolean = false,
@@ -90,6 +100,8 @@ class OptimizerViewModel(application: Application) : AndroidViewModel(applicatio
             continuousGameOcLock = ocEngine.isContinuousGameOcLock(),
             autoStartOnBoot = ocEngine.isAutoStartOnBoot(),
             selectedOcTier = ocEngine.getOverclockTier(),
+            customDownscaleX100 = ocEngine.getCustomDownscaleX100(),
+            shizukuStatus = ShizukuBridge.status.value,
             hasUsageStatsAccess = ocEngine.hasUsageStatsPermission(),
         )
     )
@@ -97,8 +109,10 @@ class OptimizerViewModel(application: Application) : AndroidViewModel(applicatio
 
     private var telemetryJob: Job? = null
     private var prevTempCx10: Int = 330
+    private var lastSurfaceFlingerPollMs: Long = 0L
 
     init {
+        ShizukuBridge.init(application)
         viewModelScope.launch {
             NexusAutoBoostService.liveStatus.collect { live ->
                 _uiState.update {
@@ -109,11 +123,17 @@ class OptimizerViewModel(application: Application) : AndroidViewModel(applicatio
                 }
             }
         }
+        viewModelScope.launch {
+            ShizukuBridge.status.collect { st ->
+                _uiState.update { it.copy(shizukuStatus = st) }
+                refreshPrivileges()
+            }
+        }
         refreshPrivileges()
         loadManagedApps()
         loadInstalledGames()
         loadNexusAssetMetadata()
-        loadNexusSource("continuous_oc_daemon.nx2")
+        loadNexusSource("surfaceflinger_fps.nx2")
         // Sync running state if user left Auto-Boost ON
         if (ocEngine.isAutoBoostEnabled() && !NexusAutoBoostService.liveStatus.value.running) {
             try {
@@ -138,7 +158,7 @@ class OptimizerViewModel(application: Application) : AndroidViewModel(applicatio
         telemetryJob = null
     }
 
-    private fun sampleOnce() {
+    private suspend fun sampleOnce() {
         val snap = telemetryReader.readSnapshot()
         val frameAnalysis = NexusNative.drainAndAnalyzeFrames(snap.frameBudgetUs)
         val frameHist = NexusNative.snapshotFrames(90)
@@ -152,9 +172,38 @@ class OptimizerViewModel(application: Application) : AndroidViewModel(applicatio
             lowMemThreshKb = snap.lowMemThresholdKb,
         )
 
+        // When Shizuku is connected, poll REAL hardware SurfaceFlinger timestamps every 2 seconds
+        var realSf = _uiState.value.realGameFps
+        var realSfLayer = _uiState.value.realGameFpsLayer
+        val nowMs = System.currentTimeMillis()
+        if (ShizukuBridge.isReady() && (nowMs - lastSurfaceFlingerPollMs) >= 2000L) {
+            lastSurfaceFlingerPollMs = nowMs
+            val targetPkg = _uiState.value.autoBoostLive.activeGamePkg
+                ?: _uiState.value.installedGames.firstOrNull { it.packageName.contains("roblox", ignoreCase = true) }?.packageName
+                ?: _uiState.value.installedGames.firstOrNull()?.packageName
+            val sample = ShizukuBridge.sampleRealSurfaceFlingerTimestamps(targetPkg)
+            if (sample != null && sample.timestampsNs.size >= 3) {
+                val analyzed = NexusNative.analyzeSurfaceFlingerFps(sample.timestampsNs, snap.frameBudgetUs)
+                if (analyzed.validIntervals >= 2L) {
+                    realSf = analyzed
+                    realSfLayer = sample.layerName
+                } else {
+                    realSf = null
+                    realSfLayer = null
+                }
+            } else {
+                realSf = null
+                realSfLayer = null
+            }
+        } else if (!ShizukuBridge.isReady()) {
+            realSf = null
+            realSfLayer = null
+        }
+
         val currTempCx10 = (snap.tempCelsius * 10f).toInt()
+        val effectiveFrameScore = realSf?.gameSmoothnessScore ?: frameAnalysis.smoothnessScore
         val health = NexusNative.evaluateHealth(
-            frameScore = frameAnalysis.smoothnessScore,
+            frameScore = effectiveFrameScore,
             memPressure = memPressure.compositePressure,
             cpuLoadPct = snap.cpuLoadPct,
             tempCx10 = currTempCx10,
@@ -165,25 +214,95 @@ class OptimizerViewModel(application: Application) : AndroidViewModel(applicatio
         prevTempCx10 = currTempCx10
 
         val ocTier = _uiState.value.selectedOcTier
-        val ocPlan = NexusNative.computeGameOverclock(
+        val rawOcPlan = NexusNative.computeGameOverclock(
             ocLevel = ocTier.level,
-            inGame = true, // preview active in-game governor targets
-            frameScore = frameAnalysis.smoothnessScore,
+            inGame = true,
+            frameScore = effectiveFrameScore,
             memPressure = memPressure.compositePressure,
             tempCx10 = currTempCx10,
             batteryPct = snap.batteryPct,
         )
+        val resolvedDownscale = ocEngine.resolveDownscaleX100(rawOcPlan)
+        val ocPlan = rawOcPlan.copy(targetDownscaleX100 = resolvedDownscale)
 
         _uiState.update {
             it.copy(
                 telemetry = snap,
                 frameAnalysis = frameAnalysis,
                 frameHistoryUs = frameHist,
+                realGameFps = realSf,
+                realGameFpsLayer = realSfLayer,
                 memoryPressure = memPressure,
                 healthPlan = health,
                 overclockPlan = ocPlan,
                 hasUsageStatsAccess = ocEngine.hasUsageStatsPermission(),
             )
+        }
+    }
+
+    fun connectShizuku(context: Context) {
+        val msg = ShizukuBridge.requestPermissionOrOpenShizuku(context)
+        _uiState.update { it.copy(shizukuFeedbackMsg = msg) }
+        refreshPrivileges()
+    }
+
+    fun refreshShizukuState() {
+        val st = ShizukuBridge.refreshState(autoBind = true)
+        _uiState.update { it.copy(shizukuStatus = st) }
+        refreshPrivileges()
+    }
+
+    fun selectCustomDownscale(x100: Int) {
+        ocEngine.setCustomDownscaleX100(x100)
+        _uiState.update { it.copy(customDownscaleX100 = ocEngine.getCustomDownscaleX100()) }
+        viewModelScope.launch(Dispatchers.IO) { sampleOnce() }
+    }
+
+    fun disableBatterySaver(onNeedManualSettings: () -> Unit) {
+        viewModelScope.launch {
+            val res = optimizerEngine.disableBatterySaverNow()
+            withContext(Dispatchers.IO) { sampleOnce() }
+            _uiState.update { it.copy(lastTweakResult = res, shizukuFeedbackMsg = res.messageTh) }
+            if (!res.success && res.requiresAdbOrRoot) {
+                onNeedManualSettings()
+            }
+        }
+    }
+
+    fun optimizeSpecificGameViaShizuku(gamePkg: String, appName: String) {
+        if (_uiState.value.isOptimizingGamePkg != null) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isOptimizingGamePkg = gamePkg,
+                    shizukuFeedbackMsg = "กำลังเร่งเกมจริง + ART Speed Compile ให้ $appName ผ่าน Shizuku (อาจใช้เวลา 5–20 วินาที)..."
+                )
+            }
+            val priv = optimizerEngine.checkPrivileges()
+            val snap = withContext(Dispatchers.IO) { telemetryReader.readSnapshot() }
+            val downscale = _uiState.value.overclockPlan.targetDownscaleX100
+            val res = ocEngine.optimizeGameDeepNow(
+                gamePkg = gamePkg,
+                appName = appName,
+                downscaleX100 = downscale,
+                maxDisplayHz = snap.displayRefreshHz,
+                priv = priv
+            )
+            withContext(Dispatchers.IO) { sampleOnce() }
+            _uiState.update {
+                it.copy(
+                    isOptimizingGamePkg = null,
+                    shizukuFeedbackMsg = res.messageTh,
+                    lastOcResult = OverclockApplyResult(
+                        appliedKernelLevel = priv.hasRootAccess && res.success,
+                        appliedShizukuGameOc = priv.hasShizukuAccess && res.success,
+                        appliedGameMode = res.success,
+                        appliedRefreshRate = res.success,
+                        activePlan = it.overclockPlan,
+                        summaryTh = res.messageTh,
+                    )
+                )
+            }
         }
     }
 
@@ -238,13 +357,13 @@ class OptimizerViewModel(application: Application) : AndroidViewModel(applicatio
             val plan = NexusNative.computeGameOverclock(
                 ocLevel = tier.level,
                 inGame = true,
-                frameScore = _uiState.value.frameAnalysis.smoothnessScore,
+                frameScore = _uiState.value.realGameFps?.gameSmoothnessScore ?: _uiState.value.frameAnalysis.smoothnessScore,
                 memPressure = mem.compositePressure,
                 tempCx10 = (snap.tempCelsius * 10f).toInt(),
                 batteryPct = snap.batteryPct,
             )
             // Pre-sweep non-whitelisted background RAM hogs before game starts
-            optimizerEngine.runSmartBoost(PerformanceMode.GAME)
+            optimizerEngine.runSmartBoost(PerformanceMode.GAME, protectPkg = targetGamePkg)
             val res = ocEngine.applyOverclockPlan(plan, targetGamePkg, snap.displayRefreshHz, priv)
             withContext(Dispatchers.IO) { sampleOnce() }
             _uiState.update { it.copy(isApplyingOc = false, lastOcResult = res) }
@@ -266,6 +385,7 @@ class OptimizerViewModel(application: Application) : AndroidViewModel(applicatio
                     overclockPlan = plan,
                     lastOcResult = OverclockApplyResult(
                         appliedKernelLevel = false,
+                        appliedShizukuGameOc = false,
                         appliedGameMode = false,
                         appliedRefreshRate = false,
                         activePlan = plan,

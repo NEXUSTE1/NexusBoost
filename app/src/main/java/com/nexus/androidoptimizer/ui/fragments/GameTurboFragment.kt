@@ -53,6 +53,9 @@ class GameTurboFragment : Fragment() {
             viewModel.refreshShizukuState()
             Toast.makeText(requireContext(), "ตรวจสอบสถานะ Shizuku แล้ว", Toast.LENGTH_SHORT).show()
         }
+        binding.btnUnlockMaxHz.setOnClickListener {
+            viewModel.unlockMaxRefreshRate()
+        }
 
         binding.chipOcOff.setOnClickListener { viewModel.selectOverclockTier(OverclockTier.OFF) }
         binding.chipOcTurbo.setOnClickListener { viewModel.selectOverclockTier(OverclockTier.TURBO) }
@@ -61,9 +64,9 @@ class GameTurboFragment : Fragment() {
 
         binding.chipDsAuto.setOnClickListener { viewModel.selectCustomDownscale(0) }
         binding.chipDs100.setOnClickListener { viewModel.selectCustomDownscale(100) }
-        binding.chipDs85.setOnClickListener { viewModel.selectCustomDownscale(85) }
-        binding.chipDs75.setOnClickListener { viewModel.selectCustomDownscale(75) }
         binding.chipDs70.setOnClickListener { viewModel.selectCustomDownscale(70) }
+        binding.chipDs60.setOnClickListener { viewModel.selectCustomDownscale(60) }
+        binding.chipDs50.setOnClickListener { viewModel.selectCustomDownscale(50) }
 
         binding.btnApplyGameOc.setOnClickListener {
             val firstGame = viewModel.uiState.value.installedGames
@@ -114,8 +117,10 @@ class GameTurboFragment : Fragment() {
     }
 
     private fun render(state: OptimizerUiState) {
-        // 1. Shizuku 1-Tap Connection Card
+        // 1. Shizuku 1-Tap Connection Card & Max Hardware Refresh Rate Unlocker
         val sz = state.shizukuStatus
+        val curHz = state.telemetry?.displayRefreshHz?.toInt() ?: 60
+        val maxHz = state.telemetry?.maxSupportedRefreshHz?.toInt() ?: curHz
         binding.tvShizukuStatus.text = "● สถานะ: ${sz.labelTh}"
         binding.tvShizukuStatus.setTextColor(
             ContextCompat.getColor(
@@ -133,6 +138,13 @@ class GameTurboFragment : Fragment() {
             ShizukuStatus.NEED_PERMISSION -> "กดอนุญาตสิทธิ์ Shizuku (1 แตะ)"
             ShizukuStatus.CONNECTING -> "กำลังเชื่อมต่อ Shizuku..."
             ShizukuStatus.READY_SHELL, ShizukuStatus.READY_ROOT -> "✓ Shizuku พร้อมใช้งานแล้ว!"
+        }
+        binding.btnUnlockMaxHz.text = if (curHz >= maxHz && maxHz > 60) {
+            "✓ จอวิ่งสูงสุด ${curHz} Hz แล้ว! (กดซ้ำเพื่อล็อกไม่ให้ลด Hz)"
+        } else if (maxHz > 60) {
+            "⚡ ปลดล็อกจอ ${curHz}Hz → ${maxHz}Hz ทันที (ทะลุ 60 FPS!)"
+        } else {
+            "⚡ ล็อกจอสูงสุด ${maxHz}Hz + ปิดโหมดลดเฟรมเรต"
         }
         if (state.shizukuFeedbackMsg.isNotBlank()) {
             binding.tvShizukuFeedback.visibility = View.VISIBLE
@@ -152,9 +164,9 @@ class GameTurboFragment : Fragment() {
         val ds = state.customDownscaleX100
         binding.chipDsAuto.isSelected = ds == 0
         binding.chipDs100.isSelected = ds == 100
-        binding.chipDs85.isSelected = ds == 85
-        binding.chipDs75.isSelected = ds == 75
         binding.chipDs70.isSelected = ds == 70
+        binding.chipDs60.isSelected = ds == 60
+        binding.chipDs50.isSelected = ds == 50
 
         val plan = state.overclockPlan
         val gpuName = when (plan.targetGpuTier) {
@@ -164,25 +176,25 @@ class GameTurboFragment : Fragment() {
         }
         val modeDesc = when {
             state.privilegeStatus?.hasRootAccess == true -> "ROOT KERNEL OC (ควบคุม CPU/GPU sysfs โดยตรง)"
-            sz.isReady -> "SHIZUKU REAL GAME OC (UID 2000 • สั่งระบบจริง 1 แตะ!)"
+            sz.isReady -> "SHIZUKU DAEMON REAL GAME OC (Android ${android.os.Build.VERSION.RELEASE} cmd game set)"
             else -> "NON-ROOT CONTINUOUS TURBO (เชื่อม Shizuku ด้านบนเพื่อปลดล็อกเต็ม)"
         }
         binding.tvOcModeBanner.text = "โหมดอุปกรณ์: $modeDesc"
         val gpuPixelSave = (100 - (plan.targetDownscaleX100 * plan.targetDownscaleX100) / 100).coerceAtLeast(0)
         binding.tvOcTargets.text = buildString {
-            append("NX2 Target CPU Min Floor: ${plan.targetCpuMinPct}%\n")
-            append("NX2 Target GPU Tier:      $gpuName\n")
-            append("GPU Render Downscale:     ${plan.targetDownscaleX100}% (${plan.targetDownscaleX100 / 100f}x • ลดพิกเซล ~${gpuPixelSave}%)\n")
+            append("Display Refresh Rate:     ${curHz} Hz / Hardware Max ${maxHz} Hz\n")
+            append("NX2 Target CPU Min Floor: ${plan.targetCpuMinPct}% | GPU Tier: $gpuName\n")
+            append("GPU Render Downscale:     ${plan.targetDownscaleX100}% (ลดภาระพิกเซล GPU ~${gpuPixelSave}%)\n")
+            append("Android OS FPS Limit:     UNCAPPED (ไม่จำกัด 60 FPS)\n")
             append("PowerHAL Fixed-Perf:      ${if (plan.fixedPerfMode) "ENABLED" else "OFF"}\n")
-            append("Thermal Safety Guard:     ${if (plan.thermalGuardActive) "ACTIVE (กำลังคุมอุณหภูมิ)" else "SAFE (ปกติ)"}\n")
-            append("Effective Boost Score:    ${plan.effectiveBoostScore}/100")
+            append("Thermal Safety Guard:     ${if (plan.thermalGuardActive) "ACTIVE (คุมอุณหภูมิ)" else "SAFE (ปกติ)"}")
         }
 
         binding.btnApplyGameOc.isEnabled = !state.isApplyingOc
         binding.btnApplyGameOc.text = if (state.isApplyingOc) {
-            "กำลังปรับแต่ง CPU/GPU & RAM..."
+            "กำลังสั่ง Android 16 & ปลดล็อก Hz..."
         } else if (sz.isReady) {
-            "เปิดเร่งเกมจริงผ่าน Shizuku"
+            "เปิดเร่งเกมจริง + ปลดล็อก ${maxHz}Hz"
         } else {
             "เปิดเร่งเกมตอนนี้ (Apply OC)"
         }
@@ -207,11 +219,11 @@ class GameTurboFragment : Fragment() {
             binding.btnGrantUsageAccess.visibility = View.VISIBLE
         }
 
-        // 3. Installed Games List (adapts seamlessly to Shizuku 1-tap Deep Optimize vs ADB copy)
+        // 3. Installed Games List (adapts seamlessly to Shizuku 1-tap Deep Optimize + Auto-Restart!)
         val games = state.installedGames
         binding.tvGamesHeader.text = "เกมที่พบในเครื่อง (${games.size} เกม)"
         val canDirectExec = sz.isReady || state.privilegeStatus?.hasRootAccess == true
-        val renderSig = "${games.joinToString(",") { it.packageName }}|$canDirectExec|${state.isOptimizingGamePkg ?: ""}"
+        val renderSig = "${games.joinToString(",") { it.packageName }}|$canDirectExec|${state.isOptimizingGamePkg ?: ""}|$maxHz"
         if (renderSig != renderedGameKey) {
             renderedGameKey = renderSig
             binding.gamesListContainer.removeAllViews()
@@ -230,7 +242,7 @@ class GameTurboFragment : Fragment() {
                     itemB.tvGameName.text = game.appName
                     itemB.tvGamePkg.text = game.packageName
                     itemB.btnLaunchGameTurbo.setOnClickListener {
-                        Toast.makeText(requireContext(), "กำลังเร่งประสิทธิภาพและเปิด ${game.appName}...", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(requireContext(), "กำลังตั้งค่า GPU + รีสตาร์ทเปิด ${game.appName}...", Toast.LENGTH_SHORT).show()
                         viewModel.applyGameOverclockNow(targetGamePkg = game.packageName, launchAfter = true)
                     }
 
@@ -238,9 +250,9 @@ class GameTurboFragment : Fragment() {
                     if (canDirectExec) {
                         itemB.btnCopyGameOcCmd.isEnabled = state.isOptimizingGamePkg == null
                         itemB.btnCopyGameOcCmd.text = if (isThisOptimizing) {
-                            "กำลัง Speed Compile..."
+                            "กำลังเร่ง + รีสตาร์ท..."
                         } else {
-                            "⚡ เร่งจริง + Speed (1 แตะ)"
+                            "⚡ เร่งสุด + รีสตาร์ทเข้าเกม"
                         }
                         itemB.btnCopyGameOcCmd.setTextColor(ContextCompat.getColor(requireContext(), R.color.nexus_emerald))
                         itemB.btnCopyGameOcCmd.setOnClickListener {
@@ -252,17 +264,16 @@ class GameTurboFragment : Fragment() {
                         itemB.btnCopyGameOcCmd.setTextColor(ContextCompat.getColor(requireContext(), R.color.nexus_cyan))
                         itemB.btnCopyGameOcCmd.setOnClickListener {
                             val curPlan = viewModel.uiState.value.overclockPlan
-                            val maxHz = viewModel.uiState.value.telemetry?.displayRefreshHz?.toInt() ?: 60
                             val cmd = viewModel.ocEngine.buildNonRootGameBoostAdbCommand(
                                 gamePkg = game.packageName,
                                 downscaleX100 = curPlan.targetDownscaleX100,
-                                targetFps = maxHz
+                                targetHz = maxHz
                             )
                             val cm = requireContext().getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                             cm?.setPrimaryClip(ClipData.newPlainText("Nexus Game OC", cmd))
                             Toast.makeText(
                                 requireContext(),
-                                "คัดลอกคำสั่ง Game OC (${curPlan.targetDownscaleX100}%) สำหรับ ${game.appName} แล้ว!",
+                                "คัดลอกคำสั่ง Android 16 Game OC (${curPlan.targetDownscaleX100}% / ${maxHz}Hz) แล้ว!",
                                 Toast.LENGTH_LONG
                             ).show()
                         }

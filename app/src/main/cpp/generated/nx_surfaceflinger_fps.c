@@ -13,8 +13,11 @@
 #endif
 static inline int64_t nx_chk(int64_t i, int64_t n) { if ((uint64_t)i >= (uint64_t)n) abort(); return i; }
 
-int64_t nx_analyze_surfaceflinger_fps(int64_t *restrict timestamps_ns, int64_t timestamps_ns_len, int64_t budget_us, int64_t *restrict out_sf, int64_t out_sf_len);
 int64_t nx_sf_clamp(int64_t v, int64_t lo, int64_t hi);
+int64_t nx_analyze_surfaceflinger_fps(int64_t *restrict timestamps_ns, int64_t timestamps_ns_len, int64_t budget_us, int64_t *restrict out_sf, int64_t out_sf_len);
+NX_EXPORT int64_t nx_sf_clamp(int64_t v, int64_t lo, int64_t hi) {
+    return (((v < lo)) ? (lo) : ((((v > hi)) ? (hi) : (v))));
+}
 NX_EXPORT int64_t nx_analyze_surfaceflinger_fps(int64_t *restrict timestamps_ns, int64_t timestamps_ns_len, int64_t budget_us, int64_t *restrict out_sf, int64_t out_sf_len) {
     int64_t n = timestamps_ns_len;
     int64_t safe_budget = (((budget_us <= 1000)) ? (16667) : (budget_us));
@@ -72,7 +75,4 @@ NX_EXPORT int64_t nx_analyze_surfaceflinger_fps(int64_t *restrict timestamps_ns,
     out_sf[nx_chk(4, out_sf_len)] = jank_cnt;
     out_sf[nx_chk(5, out_sf_len)] = score;
     return fps_x10;
-}
-NX_EXPORT int64_t nx_sf_clamp(int64_t v, int64_t lo, int64_t hi) {
-    return (((v < lo)) ? (lo) : ((((v > hi)) ? (hi) : (v))));
 }

@@ -38,6 +38,7 @@ data class DeviceTelemetry(
     val storageFreeBytes: Long,
     val storageFreePct: Int,
     val displayRefreshHz: Float,
+    val maxSupportedRefreshHz: Float = displayRefreshHz,
     val frameBudgetUs: Long,
     val windowAnimScale: Float,
     val transitionAnimScale: Float,
@@ -100,8 +101,8 @@ class SystemTelemetryReader(private val context: Context) {
             ((storFree * 100L) / storTotal).toInt().coerceIn(0, 100)
         } else 50
 
-        // 5. Display refresh rate & frame budget
-        val refreshHz = readDisplayRefreshHz()
+        // 5. Display current & hardware maximum refresh rate
+        val (refreshHz, maxSupportedHz) = readDisplayRefreshRates()
         val budgetUs = (1_000_000f / refreshHz).roundToInt().toLong().coerceIn(4_000L, 33_333L)
 
         // 6. System animation scales
@@ -137,6 +138,7 @@ class SystemTelemetryReader(private val context: Context) {
             storageFreeBytes = storFree,
             storageFreePct = storFreePct,
             displayRefreshHz = refreshHz,
+            maxSupportedRefreshHz = maxSupportedHz,
             frameBudgetUs = budgetUs,
             windowAnimScale = winScale,
             transitionAnimScale = transScale,
@@ -305,7 +307,7 @@ class SystemTelemetryReader(private val context: Context) {
     }
 
     @Suppress("DEPRECATION")
-    private fun readDisplayRefreshHz(): Float {
+    private fun readDisplayRefreshRates(): Pair<Float, Float> {
         return try {
             val display: Display? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 try {
@@ -316,10 +318,16 @@ class SystemTelemetryReader(private val context: Context) {
             } else {
                 (context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager)?.defaultDisplay
             }
-            val hz = display?.refreshRate ?: 60f
-            if (hz in 24f..240f) hz else 60f
+            val cur = (display?.refreshRate ?: 60f).let { if (it in 24f..240f) it else 60f }
+            val maxMode = try {
+                display?.supportedModes?.maxOfOrNull { it.refreshRate } ?: cur
+            } catch (_: Throwable) {
+                cur
+            }
+            val safeMax = maxOf(cur, if (maxMode in 24f..240f) maxMode else cur)
+            cur to safeMax
         } catch (_: Throwable) {
-            60f
+            60f to 60f
         }
     }
 

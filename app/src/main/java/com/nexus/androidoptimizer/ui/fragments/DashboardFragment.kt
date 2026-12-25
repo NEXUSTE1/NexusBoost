@@ -185,6 +185,12 @@ class DashboardFragment : Fragment() {
         val realSf = state.realGameFps
         val budgetUs = state.telemetry?.frameBudgetUs ?: 16_667L
         val refreshHz = state.telemetry?.displayRefreshHz ?: 60f
+        val maxHz = state.telemetry?.maxSupportedRefreshHz ?: refreshHz
+        val hzLabel = if (maxHz > refreshHz + 1f) {
+            String.format(Locale.US, "%.0f / Max %.0f Hz", refreshHz, maxHz)
+        } else {
+            String.format(Locale.US, "%.0f Hz", refreshHz)
+        }
 
         if (realSf != null && realSf.validIntervals >= 2L) {
             binding.tvFpsTitle.text = "FPS เกมจริง (SurfaceFlinger + Nexus NX2)"
@@ -204,19 +210,19 @@ class DashboardFragment : Fragment() {
             binding.tvFpsSourceNote.setTextColor(ContextCompat.getColor(requireContext(), R.color.nexus_emerald))
             binding.tvFrameMetrics.text = String.format(
                 Locale.US,
-                "Game Avg: %.1f ms • Worst Spike: %.1f ms • Jank: %d/%d • จอ: %.0f Hz",
+                "Game Avg: %.1f ms • Worst Spike: %.1f ms • Jank: %d/%d • จอ: %s",
                 realSf.avgFrameUs / 1000f,
                 realSf.worstSpikeUs / 1000f,
                 realSf.jankFrames,
                 realSf.validIntervals,
-                refreshHz
+                hzLabel
             )
         } else {
             binding.tvFpsTitle.text = "UI Refresh Rate (หน้าต่างแอป — ไม่ใช่ FPS ในเกม)"
             binding.tvFpsValue.text = String.format(Locale.US, "%.1f Hz", frame.effectiveFps)
             binding.tvFpsValue.setTextColor(ContextCompat.getColor(requireContext(), R.color.nexus_cyan))
             binding.tvFpsSourceNote.text = if (state.shizukuStatus.isReady) {
-                "✓ Shizuku เชื่อมต่อแล้ว — เปิดเกม (เช่น Roblox) เพื่ออ่าน FPS จริงจาก SurfaceFlinger + surfaceflinger_fps.nx2"
+                "✓ Shizuku Daemon เชื่อมต่อแล้ว — เปิดเกมเพื่ออ่าน FPS จริงจาก SurfaceFlinger + surfaceflinger_fps.nx2"
             } else {
                 "⚠ ค่านี้คือความลื่นหน้าต่างแอปนี้เท่านั้น ไม่ใช่ FPS ใน Roblox • เชื่อม Shizuku ในแท็บ 'เร่งเกม' เพื่อวัด FPS จริง"
             }
@@ -228,11 +234,11 @@ class DashboardFragment : Fragment() {
             )
             binding.tvFrameMetrics.text = String.format(
                 Locale.US,
-                "UI Avg: %.1f ms • Jank: %d • Jitter: %.1f ms • จอ: %.0f Hz",
+                "UI Avg: %.1f ms • Jank: %d • Jitter: %.1f ms • จอ: %s",
                 frame.avgFrameUs / 1000f,
                 frame.jankCount,
                 frame.avgJitterUs / 1000f,
-                refreshHz
+                hzLabel
             )
         }
         binding.frameGraphView.updateFrames(state.frameHistoryUs, budgetUs)

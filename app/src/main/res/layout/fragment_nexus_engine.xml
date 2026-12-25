@@ -105,7 +105,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Nexus v2.4.0 Native Compiler Runtime"
+                android:text="Nexus v2.5.0 Native Compiler Runtime"
                 android:textColor="@color/nexus_emerald"
                 android:textSize="15sp"
                 android:textStyle="bold" />

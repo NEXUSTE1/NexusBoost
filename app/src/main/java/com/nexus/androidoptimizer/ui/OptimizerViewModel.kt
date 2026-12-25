@@ -247,7 +247,7 @@ class OptimizerViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun refreshShizukuState() {
-        val st = ShizukuBridge.refreshState(autoBind = true)
+        val st = ShizukuBridge.refreshState(autoBind = true, forceRetry = true)
         _uiState.update { it.copy(shizukuStatus = st) }
         refreshPrivileges()
     }
@@ -256,6 +256,16 @@ class OptimizerViewModel(application: Application) : AndroidViewModel(applicatio
         ocEngine.setCustomDownscaleX100(x100)
         _uiState.update { it.copy(customDownscaleX100 = ocEngine.getCustomDownscaleX100()) }
         viewModelScope.launch(Dispatchers.IO) { sampleOnce() }
+    }
+
+    fun unlockMaxRefreshRate() {
+        viewModelScope.launch {
+            val priv = optimizerEngine.checkPrivileges()
+            val snap = withContext(Dispatchers.IO) { telemetryReader.readSnapshot() }
+            val res = ocEngine.unlockMaxRefreshRateNow(snap.maxSupportedRefreshHz, priv)
+            withContext(Dispatchers.IO) { sampleOnce() }
+            _uiState.update { it.copy(shizukuFeedbackMsg = res.messageTh, lastTweakResult = res) }
+        }
     }
 
     fun disableBatterySaver(onNeedManualSettings: () -> Unit) {
@@ -272,21 +282,22 @@ class OptimizerViewModel(application: Application) : AndroidViewModel(applicatio
     fun optimizeSpecificGameViaShizuku(gamePkg: String, appName: String) {
         if (_uiState.value.isOptimizingGamePkg != null) return
         viewModelScope.launch {
+            val snap = withContext(Dispatchers.IO) { telemetryReader.readSnapshot() }
+            val downscale = _uiState.value.overclockPlan.targetDownscaleX100
             _uiState.update {
                 it.copy(
                     isOptimizingGamePkg = gamePkg,
-                    shizukuFeedbackMsg = "กำลังเร่งเกมจริง + ART Speed Compile ให้ $appName ผ่าน Shizuku (อาจใช้เวลา 5–20 วินาที)..."
+                    shizukuFeedbackMsg = "กำลังปลดล็อก ${snap.maxSupportedRefreshHz.toInt()}Hz + ตั้ง GPU ${downscale}% + Speed Compile และรีสตาร์ทเปิด $appName อัตโนมัติ..."
                 )
             }
             val priv = optimizerEngine.checkPrivileges()
-            val snap = withContext(Dispatchers.IO) { telemetryReader.readSnapshot() }
-            val downscale = _uiState.value.overclockPlan.targetDownscaleX100
             val res = ocEngine.optimizeGameDeepNow(
                 gamePkg = gamePkg,
                 appName = appName,
                 downscaleX100 = downscale,
-                maxDisplayHz = snap.displayRefreshHz,
-                priv = priv
+                maxDisplayHz = snap.maxSupportedRefreshHz,
+                priv = priv,
+                restartAndLaunch = true,
             )
             withContext(Dispatchers.IO) { sampleOnce() }
             _uiState.update {
@@ -364,11 +375,12 @@ class OptimizerViewModel(application: Application) : AndroidViewModel(applicatio
             )
             // Pre-sweep non-whitelisted background RAM hogs before game starts
             optimizerEngine.runSmartBoost(PerformanceMode.GAME, protectPkg = targetGamePkg)
-            val res = ocEngine.applyOverclockPlan(plan, targetGamePkg, snap.displayRefreshHz, priv)
+            val res = ocEngine.applyOverclockPlan(plan, targetGamePkg, snap.maxSupportedRefreshHz, priv)
             withContext(Dispatchers.IO) { sampleOnce() }
             _uiState.update { it.copy(isApplyingOc = false, lastOcResult = res) }
             if (launchAfter && !targetGamePkg.isNullOrBlank()) {
-                ocEngine.launchGame(targetGamePkg)
+                // Restart game cleanly via Shizuku/Root so Android 14-16 downscale & Max Hz take effect immediately!
+                ocEngine.restartAndLaunchGame(targetGamePkg, priv)
             }
         }
     }

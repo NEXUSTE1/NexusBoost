@@ -385,7 +385,7 @@ object NexusNative {
         return GameOverclockPlan(
             targetCpuMinPct = out[0].toInt().coerceIn(25, 95),
             targetGpuTier = out[1].toInt().coerceIn(0, 2),
-            targetDownscaleX100 = out[2].toInt().coerceIn(70, 100),
+            targetDownscaleX100 = out[2].toInt().coerceIn(50, 100),
             shouldAutoTrimRam = out[3] == 1L,
             fixedPerfMode = out[4] == 1L,
             thermalGuardActive = out[5] == 1L,
@@ -443,9 +443,9 @@ object NexusNative {
             fixedPerf = 0L
         }
         val downscale = when (lvl) {
-            3L -> if (fs < 75L) 75L else 85L
-            2L -> if (fs < 80L) 80L else 85L
-            1L -> if (fs < 70L) 85L else 90L
+            3L -> if (fs < 65L) 55L else if (fs < 80L) 65L else 75L
+            2L -> if (fs < 75L) 70L else 80L
+            1L -> if (fs < 70L) 80L else 90L
             else -> 100L
         }
         val trimThresh = if (inGame == 1L) 50L else if (lvl >= 2L) 62L else 72L

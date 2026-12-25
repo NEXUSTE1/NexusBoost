@@ -78,6 +78,18 @@
                     android:textSize="11sp" />
             </LinearLayout>
 
+            <Button
+                android:id="@+id/btnUnlockMaxHz"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_btn_amber"
+                android:text="⚡ ปลดล็อกรีเฟรชเรทจอสูงสุด (90 / 120 Hz • ทะลุ 60 FPS)"
+                android:textAllCaps="false"
+                android:textColor="@color/nexus_amber"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
             <TextView
                 android:id="@+id/tvShizukuFeedback"
                 android:layout_width="match_parent"
@@ -184,12 +196,12 @@
                 android:textColor="@color/nexus_text_secondary"
                 android:textSize="12sp" />
 
-            <!-- Custom GPU Render Downscale Factor Selector -->
+            <!-- Custom GPU Render Downscale Factor Selector (Android 14-16 cmd game set) -->
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:text="ความละเอียด GPU Render Downscale (ยิ่งต่ำ ยิ่งลื่น — 0.70x ลดโหลด GPU ~51%)"
+                android:text="ลดความละเอียด GPU (Android 14–16 cmd game set • 0.50x ลดโหลดการ์ดจอ ~75%!)"
                 android:textColor="@color/nexus_cyan"
                 android:textSize="11sp"
                 android:textStyle="bold" />
@@ -218,7 +230,7 @@
                     android:layout_width="0dp"
                     android:layout_height="32dp"
                     android:layout_marginHorizontal="2dp"
-                    android:layout_weight="1"
+                    android:layout_weight="0.9"
                     android:background="@drawable/bg_chip"
                     android:gravity="center"
                     android:text="1.0x"
@@ -227,40 +239,40 @@
                     android:textStyle="bold" />
 
                 <TextView
-                    android:id="@+id/chipDs85"
-                    android:layout_width="0dp"
-                    android:layout_height="32dp"
-                    android:layout_marginHorizontal="2dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_chip"
-                    android:gravity="center"
-                    android:text="0.85x"
-                    android:textColor="@color/nexus_text_primary"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/chipDs75"
-                    android:layout_width="0dp"
-                    android:layout_height="32dp"
-                    android:layout_marginHorizontal="2dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_chip"
-                    android:gravity="center"
-                    android:text="0.75x"
-                    android:textColor="@color/nexus_text_primary"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
-
-                <TextView
                     android:id="@+id/chipDs70"
                     android:layout_width="0dp"
                     android:layout_height="32dp"
-                    android:layout_marginStart="3dp"
-                    android:layout_weight="1.15"
+                    android:layout_marginHorizontal="2dp"
+                    android:layout_weight="1"
                     android:background="@drawable/bg_chip"
                     android:gravity="center"
-                    android:text="0.70x สุด"
+                    android:text="0.70x"
+                    android:textColor="@color/nexus_text_primary"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/chipDs60"
+                    android:layout_width="0dp"
+                    android:layout_height="32dp"
+                    android:layout_marginHorizontal="2dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_chip"
+                    android:gravity="center"
+                    android:text="0.60x"
+                    android:textColor="@color/nexus_text_primary"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/chipDs50"
+                    android:layout_width="0dp"
+                    android:layout_height="32dp"
+                    android:layout_marginStart="3dp"
+                    android:layout_weight="1.25"
+                    android:background="@drawable/bg_chip"
+                    android:gravity="center"
+                    android:text="0.50x สูงสุด"
                     android:textColor="@color/nexus_text_primary"
                     android:textSize="11sp"
                     android:textStyle="bold" />

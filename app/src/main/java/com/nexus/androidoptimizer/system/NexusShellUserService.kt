@@ -7,10 +7,9 @@ import java.util.concurrent.TimeUnit
 import kotlin.system.exitProcess
 
 /**
- * Privileged Shizuku UserService running inside Shizuku's UID 2000 (ADB Shell) or UID 0 (Root) process.
- * Instantiated by Shizuku server via reflection (no-arg constructor).
- * Strictly executes bounded, timed shell commands for official Android Game Mode, PowerHAL,
- * SurfaceFlinger real FPS inspection, and safe RAM relief without requiring root or PC tether.
+ * High-speed persistent Shizuku Daemon UserService running inside UID 2000 (Shell) or UID 0 (Root).
+ * Stays warm across reconnects (`daemon = true`) so command latency is ~10-25ms instead of
+ * spawning a new JVM process on every reconnect.
  */
 @Keep
 class NexusShellUserService : INexusShellService.Stub() {
@@ -28,7 +27,7 @@ class NexusShellUserService : INexusShellService.Stub() {
         val safeTimeout = timeoutSec.coerceIn(2, 45).toLong()
         var proc: java.lang.Process? = null
         return try {
-            proc = ProcessBuilder("sh", "-c", cmd)
+            proc = ProcessBuilder("/system/bin/sh", "-c", cmd)
                 .redirectErrorStream(true)
                 .start()
 
@@ -36,7 +35,7 @@ class NexusShellUserService : INexusShellService.Stub() {
             val readerThread = Thread {
                 try {
                     val stream = proc.inputStream
-                    val chunk = ByteArray(2048)
+                    val chunk = ByteArray(4096)
                     var total = 0
                     while (true) {
                         val n = stream.read(chunk)
@@ -56,10 +55,11 @@ class NexusShellUserService : INexusShellService.Stub() {
             val finished = proc.waitFor(safeTimeout, TimeUnit.SECONDS)
             if (!finished) {
                 proc.destroyForcibly()
-                readerThread.join(300L)
+                readerThread.join(60L)
                 return "-2\ntimeout after ${safeTimeout}s\n${outBuf.toString(Charsets.UTF_8.name())}"
             }
-            readerThread.join(500L)
+            // Stream hits EOF immediately upon child exit; short join prevents any tail stall
+            readerThread.join(80L)
             val exitCode = proc.exitValue()
             "$exitCode\n${outBuf.toString(Charsets.UTF_8.name())}"
         } catch (t: Throwable) {

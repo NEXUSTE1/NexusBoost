@@ -354,8 +354,9 @@ class AndroidOptimizerEngine(private val context: Context) {
             Manifest.permission.WRITE_SECURE_SETTINGS
         ) == PackageManager.PERMISSION_GRANTED
 
-        val hasRoot = cachedRootAvailable ?: probeRootSafely().also { cachedRootAvailable = it }
         val hasShizuku = ShizukuBridge.isReady()
+        // Avoid slow `su` process spawn if Shizuku is already connected
+        val hasRoot = cachedRootAvailable ?: if (hasShizuku) false else probeRootSafely().also { cachedRootAvailable = it }
         val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
         val sustained = try {
             pm?.isSustainedPerformanceModeSupported == true

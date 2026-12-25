@@ -117,10 +117,20 @@ class NexusEngineUnitTest {
         )
         assertTrue(coolGame.targetCpuMinPct >= 90)
         assertEquals(2, coolGame.targetGpuTier)
-        assertEquals(75, coolGame.targetDownscaleX100)
+        assertEquals(65, coolGame.targetDownscaleX100)
         assertTrue(coolGame.fixedPerfMode)
         assertTrue(coolGame.shouldAutoTrimRam)
         assertFalse(coolGame.thermalGuardActive)
+
+        val heavyLag = NexusNative.computeGameOverclock(
+            ocLevel = OverclockTier.EXTREME.level,
+            inGame = true,
+            frameScore = 50,
+            memPressure = 65,
+            tempCx10 = 355,
+            batteryPct = 85
+        )
+        assertEquals(55, heavyLag.targetDownscaleX100)
 
         val overheating = NexusNative.computeGameOverclock(
             ocLevel = OverclockTier.EXTREME.level,

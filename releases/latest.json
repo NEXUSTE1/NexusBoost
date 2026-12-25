@@ -1,9 +1,9 @@
 {
-  "version": "2.4.0",
-  "versionCode": 240,
-  "apkUrl": "https://raw.githubusercontent.com/NEXUSTE1/NexusBoost/main/releases/NexusBoost-v2.4.0-release.apk",
-  "sha256": "59a61216de79a05a76fc299e9fd3a9acf95802f25bafdecbad5692344a579b6c",
-  "sizeBytes": 562657,
-  "releasePageUrl": "https://github.com/NEXUSTE1/NexusBoost/releases/tag/v2.4.0",
-  "releaseNotes": "• ใหม่! เชื่อมต่อ Shizuku 1 แตะ (ไม่ต้อง Root / ไม่ต้องใช้คอม): สั่ง Android 12–16 เปิด PowerHAL Fixed-Performance, Game Mode Performance, ลดความละเอียด GPU Downscale 0.70x–1.0x (-51% โหลดการ์ดจอ) และคอมไพล์เกม ART Speed Compile (-m speed) ได้จริงทันที!\n• ใหม่! เคอร์เนล Nexus NX2 ตัวที่ 6 (surfaceflinger_fps.nx2): วัด FPS เกมจริงจาก SurfaceFlinger เมื่อเชื่อม Shizuku และแยกป้าย UI Refresh Rate ชัดเจนไม่หลอกตาเมื่อยังไม่เชื่อม\n• ใหม่! ป้ายเตือนและปุ่มปิดโหมดประหยัดแบตเตอรี่ 1 แตะบนแดชบอร์ด เพื่อปลดล็อกความเร็ว CPU/GPU\n• ปรับปรุง Smart Boost + Continuous OC ผ่าน Shizuku หยุดแอปพื้นหลังหนักๆ ที่ไม่ได้ยกเว้นได้ลึกและลื่นขึ้นจริง"
+  "version": "2.5.0",
+  "versionCode": 250,
+  "apkUrl": "https://raw.githubusercontent.com/NEXUSTE1/NexusBoost/main/releases/NexusBoost-v2.5.0-release.apk",
+  "sha256": "9edd82e3d7e847d1e12d4a79dbaa8ada539392c0ed67b699593810122aa773a9",
+  "sizeBytes": 562856,
+  "releasePageUrl": "https://github.com/NEXUSTE1/NexusBoost/releases/tag/v2.5.0",
+  "releaseNotes": "• แก้ปัญหา Shizuku เชื่อมช้า! เปลี่ยนเป็น Persistent Daemon Mode (daemon=true) + Instant Wakeup เชื่อมต่อไวในระดับมิลลิวินาที ไม่ค้างหน้าเชื่อมต่อ\n• แก้ปัญหาปรับแล้ว FPS เท่าเดิมบน Android 14–16! เปลี่ยนไปใช้คำสั่งจริงของ Android 14–16 (`cmd game set --downscale`) แบบไม่ล็อก 60 FPS พร้อมระบบรีสตาร์ทเกมอัตโนมัติ (am force-stop) และอ่านค่ากลับจาก OS ยืนยันให้ดูสดๆ\n• ใหม่! ปุ่มปลดล็อกรีเฟรชเรทจอสูงสุด 1 แตะ (90Hz บน Redmi Pad 2 / 120–144Hz บนจอรุ่นสูง) ปลดล็อกเกมที่รองรับให้วิ่งทะลุ 60 FPS!\n• เพิ่มโหมดลดภาระการ์ดจอระดับสูงสุด 0.50x (-75% พิกเซล GPU) + อัปเกรดเคอร์เนล NX2 game_overclock_governor.nx2 สำหรับจอ 2.5K"
 }

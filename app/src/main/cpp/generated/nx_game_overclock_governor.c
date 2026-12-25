@@ -78,15 +78,15 @@ NX_EXPORT int64_t nx_compute_game_overclock(int64_t oc_level, int64_t in_game, i
     }
     int64_t downscale = 100;
     if ((lvl == 3)) {
-    downscale = (((fs < 75)) ? (75) : (85));
+    downscale = (((fs < 65)) ? (55) : ((((fs < 80)) ? (65) : (75))));
     }
     else {
     if ((lvl == 2)) {
-    downscale = (((fs < 80)) ? (80) : (85));
+    downscale = (((fs < 75)) ? (70) : (80));
     }
     else {
     if ((lvl == 1)) {
-    downscale = (((fs < 70)) ? (85) : (90));
+    downscale = (((fs < 70)) ? (80) : (90));
     }
     else {
     downscale = 100;

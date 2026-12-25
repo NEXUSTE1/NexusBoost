@@ -330,7 +330,7 @@ Java_com_nexus_androidoptimizer_nexus_NexusNative_nativeGetEngineInfo(JNIEnv *en
     char buf[256];
     long page_sz = sysconf(_SC_PAGESIZE);
     snprintf(buf, sizeof(buf),
-             "Nexus v2.4.0 Native Engine | ABI=%s | Page=%ldB | 6xNX2 + Shizuku-SF-FPS + NXI-NEON/Z3",
+             "Nexus v2.5.0 Native Engine | ABI=%s | Page=%ldB | 6xNX2 + FastShizuku + MaxHz",
              current_abi(), page_sz);
     return (*env)->NewStringUTF(env, buf);
 }

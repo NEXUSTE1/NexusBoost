@@ -204,12 +204,12 @@ class NexusAutoBoostService : Service() {
                             tempCx10 = (snap.tempCelsius * 10f).toInt(),
                             batteryPct = snap.batteryPct,
                         )
-                        val ocRes = ocEngine.applyOverclockPlan(plan, activeGamePkg, snap.displayRefreshHz, priv)
+                        val ocRes = ocEngine.applyOverclockPlan(plan, activeGamePkg, snap.maxSupportedRefreshHz, priv)
                         val fpsTag = liveRealFps?.let { " • เกมจริง ${String.format(Locale.US, "%.1f", it)} FPS" } ?: ""
                         if (ocRes.appliedKernelLevel) {
                             statusLine = "🔥 Kernel OC: CPU ${decision.targetCpuFloorPct}% • GPU T${decision.targetGpuTier}$fpsTag • ${String.format(Locale.US, "%.1f°C", snap.tempCelsius)}"
                         } else if (ocRes.appliedShizukuGameOc) {
-                            statusLine = "⚡ Shizuku OC ล็อกต่อเนื่อง: Fixed-Perf + Downscale ${ocRes.activePlan.targetDownscaleX100}%$fpsTag"
+                            statusLine = "⚡ Shizuku OC (${snap.maxSupportedRefreshHz.toInt()}Hz + Scale ${ocRes.activePlan.targetDownscaleX100}%)$fpsTag"
                         }
                     } else if (!gameModeActive && lastAppliedGamePkg != null) {
                         lastAppliedGamePkg = null

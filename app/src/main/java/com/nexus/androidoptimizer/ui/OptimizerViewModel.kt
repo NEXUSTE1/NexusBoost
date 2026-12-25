@@ -243,13 +243,19 @@ class OptimizerViewModel(application: Application) : AndroidViewModel(applicatio
     fun connectShizuku(context: Context) {
         val msg = ShizukuBridge.requestPermissionOrOpenShizuku(context)
         _uiState.update { it.copy(shizukuFeedbackMsg = msg) }
-        refreshPrivileges()
+        refreshShizukuState()
     }
 
     fun refreshShizukuState() {
         val st = ShizukuBridge.refreshState(autoBind = true, forceRetry = true)
         _uiState.update { it.copy(shizukuStatus = st) }
         refreshPrivileges()
+        if (st.isReady) {
+            viewModelScope.launch {
+                val testMsg = ShizukuBridge.runSelfTest()
+                _uiState.update { it.copy(shizukuFeedbackMsg = testMsg) }
+            }
+        }
     }
 
     fun selectCustomDownscale(x100: Int) {

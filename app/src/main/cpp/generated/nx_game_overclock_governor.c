@@ -77,22 +77,6 @@ NX_EXPORT int64_t nx_compute_game_overclock(int64_t oc_level, int64_t in_game, i
     fixed_perf = 0;
     }
     int64_t downscale = 100;
-    if ((lvl == 3)) {
-    downscale = (((fs < 65)) ? (55) : ((((fs < 80)) ? (65) : (75))));
-    }
-    else {
-    if ((lvl == 2)) {
-    downscale = (((fs < 75)) ? (70) : (80));
-    }
-    else {
-    if ((lvl == 1)) {
-    downscale = (((fs < 70)) ? (80) : (90));
-    }
-    else {
-    downscale = 100;
-    }
-    }
-    }
     int64_t trim_thresh = (((in_game == 1)) ? (50) : ((((lvl >= 2)) ? (62) : (72))));
     int64_t should_trim = ((((lvl > 0) && (mp >= trim_thresh))) ? (1) : (0));
     int64_t boost_score = (((lvl == 0)) ? (0) : (nx_oc_clamp((((cpu_floor * 65) / 100) + ((gpu_tier * 15) + (fixed_perf * 10))), 0, 100)));

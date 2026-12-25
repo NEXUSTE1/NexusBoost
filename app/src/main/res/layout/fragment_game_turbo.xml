@@ -90,6 +90,18 @@
                 android:textSize="12sp"
                 android:textStyle="bold" />
 
+            <Button
+                android:id="@+id/btnFixZoomedScreen"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_btn_outline"
+                android:text="🔧 แก้จอเกมซูมออก / จอเล็กมุมซ้ายบน (คืนขนาด 100% ทันที)"
+                android:textAllCaps="false"
+                android:textColor="@color/nexus_coral"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
             <TextView
                 android:id="@+id/tvShizukuFeedback"
                 android:layout_width="match_parent"
@@ -114,7 +126,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Nexus Game Overclock &amp; FPS Accelerator"
+                android:text="Nexus Game Overclock &amp; Zero-Lag Engine"
                 android:textColor="@color/nexus_emerald"
                 android:textSize="15sp"
                 android:textStyle="bold" />
@@ -124,7 +136,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:text="คำนวณด้วย Nexus NX2 (game_overclock_governor.nx2)"
+                android:text="คำนวณด้วย Nexus NX2 (Zero-Overhead Gaming Mode)"
                 android:textColor="@color/nexus_text_secondary"
                 android:textSize="12sp" />
 
@@ -196,12 +208,12 @@
                 android:textColor="@color/nexus_text_secondary"
                 android:textSize="12sp" />
 
-            <!-- Custom GPU Render Downscale Factor Selector (Android 14-16 cmd game set) -->
+            <!-- Safe Screen Render Scale Selector -->
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:text="ลดความละเอียด GPU (Android 14–16 cmd game set • 0.50x ลดโหลดการ์ดจอ ~75%!)"
+                android:text="ขนาดจอเรนเดอร์เกม (แนะนำ 1.0x เต็มจอสำหรับ Roblox — 0.85x/0.75x ใช้ทดลองกับเกมอื่น)"
                 android:textColor="@color/nexus_cyan"
                 android:textSize="11sp"
                 android:textStyle="bold" />
@@ -213,66 +225,40 @@
                 android:orientation="horizontal">
 
                 <TextView
-                    android:id="@+id/chipDsAuto"
-                    android:layout_width="0dp"
-                    android:layout_height="32dp"
-                    android:layout_marginEnd="3dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_chip"
-                    android:gravity="center"
-                    android:text="Auto"
-                    android:textColor="@color/nexus_text_primary"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
-
-                <TextView
                     android:id="@+id/chipDs100"
                     android:layout_width="0dp"
                     android:layout_height="32dp"
-                    android:layout_marginHorizontal="2dp"
-                    android:layout_weight="0.9"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1.5"
                     android:background="@drawable/bg_chip"
                     android:gravity="center"
-                    android:text="1.0x"
+                    android:text="1.0x เต็มจอ (แนะนำ)"
                     android:textColor="@color/nexus_text_primary"
                     android:textSize="11sp"
                     android:textStyle="bold" />
 
                 <TextView
-                    android:id="@+id/chipDs70"
+                    android:id="@+id/chipDs85"
                     android:layout_width="0dp"
                     android:layout_height="32dp"
-                    android:layout_marginHorizontal="2dp"
+                    android:layout_marginHorizontal="3dp"
                     android:layout_weight="1"
                     android:background="@drawable/bg_chip"
                     android:gravity="center"
-                    android:text="0.70x"
+                    android:text="0.85x ทดลอง"
                     android:textColor="@color/nexus_text_primary"
                     android:textSize="11sp"
                     android:textStyle="bold" />
 
                 <TextView
-                    android:id="@+id/chipDs60"
+                    android:id="@+id/chipDs75"
                     android:layout_width="0dp"
                     android:layout_height="32dp"
-                    android:layout_marginHorizontal="2dp"
+                    android:layout_marginStart="4dp"
                     android:layout_weight="1"
                     android:background="@drawable/bg_chip"
                     android:gravity="center"
-                    android:text="0.60x"
-                    android:textColor="@color/nexus_text_primary"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/chipDs50"
-                    android:layout_width="0dp"
-                    android:layout_height="32dp"
-                    android:layout_marginStart="3dp"
-                    android:layout_weight="1.25"
-                    android:background="@drawable/bg_chip"
-                    android:gravity="center"
-                    android:text="0.50x สูงสุด"
+                    android:text="0.75x ทดลอง"
                     android:textColor="@color/nexus_text_primary"
                     android:textSize="11sp"
                     android:textStyle="bold" />

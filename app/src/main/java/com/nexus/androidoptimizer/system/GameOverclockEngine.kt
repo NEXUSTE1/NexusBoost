@@ -78,17 +78,28 @@ class GameOverclockEngine(private val context: Context) {
         prefs.edit().putBoolean(KEY_CONTINUOUS_LOCK, enabled).apply()
     }
 
-    /** 0 = NX2 Auto, or custom 50 / 60 / 70 / 85 / 100 (%). */
-    fun getCustomDownscaleX100(): Int = prefs.getInt(KEY_CUSTOM_DOWNSCALE, 0)
+    /** Default = 100 (Safe Full Screen for Roblox & HyperOS 3); optional experimental 85 / 75. */
+    fun getCustomDownscaleX100(): Int {
+        // One-time v2.6.1 safety migration: clear broken 0.50x/0.60x/0.70x that shrank Roblox viewport
+        if (!prefs.getBoolean(KEY_MIGRATED_261, false)) {
+            prefs.edit()
+                .putInt(KEY_CUSTOM_DOWNSCALE, 100)
+                .putBoolean(KEY_MIGRATED_261, true)
+                .apply()
+            return 100
+        }
+        val v = prefs.getInt(KEY_CUSTOM_DOWNSCALE, 100)
+        return if (v in 75..100) v else 100
+    }
 
     fun setCustomDownscaleX100(x100: Int) {
-        val safe = if (x100 in 50..100) x100 else 0
-        prefs.edit().putInt(KEY_CUSTOM_DOWNSCALE, safe).apply()
+        val safe = if (x100 in 75..100) x100 else 100
+        prefs.edit().putInt(KEY_CUSTOM_DOWNSCALE, safe).putBoolean(KEY_MIGRATED_261, true).apply()
     }
 
     fun resolveDownscaleX100(plan: GameOverclockPlan): Int {
         val custom = getCustomDownscaleX100()
-        return if (custom in 50..100) custom else plan.targetDownscaleX100.coerceIn(50, 100)
+        return if (custom in 75..100) custom else 100
     }
 
     fun isMaxHzLockEnabled(): Boolean = prefs.getBoolean(KEY_MAX_HZ_LOCK, true)
@@ -242,17 +253,17 @@ class GameOverclockEngine(private val context: Context) {
         return buildString {
             if (Build.VERSION.SDK_INT >= 34) {
                 if (ds < 100) {
-                    // Android 14-16 Custom Game Mode: real downscale + NO FPS CAP (uncapped!)
                     append("cmd game set --downscale $dsStr $pkg 2>&1; ")
                 } else {
                     append("cmd game reset $pkg 2>/dev/null; ")
+                    append("device_config delete game_overlay $pkg 2>/dev/null; ")
                     append("cmd game mode performance $pkg 2>&1; ")
                 }
             } else if (Build.VERSION.SDK_INT == 33) {
                 if (ds < 100) {
                     append("device_config put game_overlay $pkg mode=2,downscaleFactor=$dsStr,fps=$maxHzInt 2>/dev/null; ")
                 } else {
-                    append("device_config put game_overlay $pkg mode=2,fps=$maxHzInt 2>/dev/null; ")
+                    append("device_config delete game_overlay $pkg 2>/dev/null; ")
                 }
                 append("cmd game mode 2 $pkg 2>&1; ")
             } else if (Build.VERSION.SDK_INT >= 31) {
@@ -263,6 +274,52 @@ class GameOverclockEngine(private val context: Context) {
                 }
             }
         }
+    }
+
+    /** 1-Tap emergency fix for zoomed-out / top-left quarter-screen games (e.g. Roblox after downscale). */
+    suspend fun fixZoomedGameScreensNow(priv: PrivilegeStatus): TweakActionResult = withContext(Dispatchers.IO) {
+        setCustomDownscaleX100(100)
+        val pkgs = LinkedHashSet<String>()
+        pkgs.add("com.roblox.client")
+        prefs.getStringSet(KEY_OPTIMIZED_PKGS, emptySet())
+            ?.mapNotNull { sanitizePackageName(it) }
+            ?.forEach { pkgs.add(it) }
+        loadInstalledGames().mapNotNull { sanitizePackageName(it.packageName) }.take(8).forEach { pkgs.add(it) }
+
+        val script = buildString {
+            for (pkg in pkgs) {
+                if (Build.VERSION.SDK_INT >= 34) {
+                    append("cmd game reset $pkg 2>/dev/null; ")
+                }
+                append("cmd game downscale disable $pkg 2>/dev/null; ")
+                append("cmd game mode standard $pkg 2>/dev/null; ")
+                append("device_config delete game_overlay $pkg 2>/dev/null; ")
+                append("am force-stop $pkg 2>/dev/null; ")
+            }
+            append("echo NEXUS_SCREEN_FIXED")
+        }
+
+        if (priv.hasShizukuAccess || ShizukuBridge.isReady()) {
+            val res = ShizukuBridge.execShell(script, timeoutSec = 8)
+            val ok = res.output.contains("NEXUS_SCREEN_FIXED") || res.success
+            return@withContext if (ok) {
+                TweakActionResult(
+                    true,
+                    "✓ แก้จอเกมซูมออก/จอเล็กเรียบร้อยแล้ว! (คืนขนาดเต็มจอ 100% และปิดเกมเก่าที่ค้างให้ ${pkgs.size} เกม) — กดเข้า Roblox ใหม่ได้เลย จอจะกลับมาเต็มปกติทันทีครับ!"
+                )
+            } else {
+                TweakActionResult(false, "คำสั่งคืนขนาดจอตอบกลับไม่สมบูรณ์: ${res.output.take(120)}")
+            }
+        }
+        if (priv.hasRootAccess) {
+            val ok = runRootShell(script, timeoutSec = 6L)
+            return@withContext if (ok) {
+                TweakActionResult(true, "✓ คืนขนาดจอเกมเต็ม 100% ผ่าน Root เรียบร้อยแล้ว!")
+            } else {
+                TweakActionResult(false, "คำสั่ง Root ไม่ผ่าน")
+            }
+        }
+        TweakActionResult(false, "กรุณาเชื่อมต่อ Shizuku ด้านบนก่อน เพื่อสั่งคืนขนาดจอเกมทันทีครับ", true)
     }
 
     /** Builds Xiaomi HyperOS + MIUI + AOSP Max Hardware Refresh Rate unlock snippet (e.g. 60Hz -> 90Hz/120Hz). */
@@ -702,6 +759,7 @@ class GameOverclockEngine(private val context: Context) {
         private const val KEY_AUTO_BOOT = "auto_start_boot"
         private const val KEY_CONTINUOUS_LOCK = "continuous_game_oc_lock"
         private const val KEY_CUSTOM_DOWNSCALE = "custom_downscale_x100"
+        private const val KEY_MIGRATED_261 = "migrated_261_fullscreen"
         private const val KEY_MAX_HZ_LOCK = "max_hz_lock_enabled"
         private const val KEY_OC_LEVEL = "oc_level"
         private const val KEY_PINNED_GAMES = "pinned_games"

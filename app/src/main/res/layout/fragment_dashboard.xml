@@ -173,7 +173,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="-6dp"
                 android:gravity="center"
-                android:text="วิเคราะห์แบบเรียลไทม์ด้วย Nexus v2.6.0 (6x NX2 + Shizuku Direct + Max Hz)"
+                android:text="วิเคราะห์แบบเรียลไทม์ด้วย Nexus v2.6.1 (Zero-Lag NX2 + Shizuku Direct)"
                 android:textColor="@color/nexus_text_secondary"
                 android:textSize="12sp" />
 

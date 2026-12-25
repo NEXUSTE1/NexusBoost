@@ -82,19 +82,9 @@
      (set fixed_perf 0))
   )
 
-  ; Smart GPU downscale recommendation for Android 14-16 `cmd game set --downscale`
-  ; (55% = -70% GPU pixels on 2.5K panels like Mali-G57 MC2!)
+  ; Safe full-screen default (100%): avoids Android 16 / HyperOS 3 SurfaceView quarter-screen bug
+  ; (e.g. Roblox). Users can still opt into experimental 0.85x/0.75x manually if a game supports it.
   (let downscale 100)
-  (if (== lvl 3)
-    (set downscale (if (< fs 65) 55 (if (< fs 80) 65 75)))
-    (if (== lvl 2)
-      (set downscale (if (< fs 75) 70 80))
-      (if (== lvl 1)
-        (set downscale (if (< fs 70) 80 90))
-        (set downscale 100)
-      )
-    )
-  )
 
   ; Decide whether Auto-Boost background service should run a safe RAM trim right now
   (let trim_thresh (if (== in_game 1) 50 (if (>= lvl 2) 62 72)))

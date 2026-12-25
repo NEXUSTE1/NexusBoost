@@ -1,9 +1,9 @@
 {
-  "version": "2.6.0",
-  "versionCode": 260,
-  "apkUrl": "https://raw.githubusercontent.com/NEXUSTE1/NexusBoost/main/releases/NexusBoost-v2.6.0-release.apk",
-  "sha256": "cc7501a64de34c92a776f3c2b91e6d7cfec6c8aa863e6e90442c70fd932fd776",
-  "sizeBytes": 579233,
-  "releasePageUrl": "https://github.com/NEXUSTE1/NexusBoost/releases/tag/v2.6.0",
-  "releaseNotes": "• แก้ปัญหา Shizuku ค้างหน้า 'กำลังเชื่อมต่อ' บน Xiaomi HyperOS 3 + ชิป MediaTek + Android 16 แบบถาวร! เปลี่ยนไปใช้ Shizuku Direct Shell (IShizukuService.newProcess) ข้ามบั๊ก UserService เชื่อมติดทันทีใน 0.01 วินาที!\n• เพิ่มการทดสอบคำสั่ง `id` ยืนยันสดๆ (uid=2000) ให้เห็นทันทีว่า Shizuku สั่งงานระบบจริงได้แล้ว\n• ปลดล็อกใช้งานจริงครบทุกฟีเจอร์: ปลดล็อกจอ 60Hz → 90Hz/120Hz, ลดโหลดการ์ดจอ Android 16 (cmd game set --downscale 0.50x = -75% GPU), PowerHAL Fixed-Performance และวัด FPS เกมจริงจาก SurfaceFlinger\n• แก้ปัญหาแถบหัวแอปซ้อนทับแถบสถานะบน Android 16 (Edge-to-Edge Insets)"
+  "version": "2.6.1",
+  "versionCode": 261,
+  "apkUrl": "https://raw.githubusercontent.com/NEXUSTE1/NexusBoost/main/releases/NexusBoost-v2.6.1-release.apk",
+  "sha256": "03ae2de4583db00088f79ad92e610d008b04514372339b95f118c334eb009d0e",
+  "sizeBytes": 579165,
+  "releasePageUrl": "https://github.com/NEXUSTE1/NexusBoost/releases/tag/v2.6.1",
+  "releaseNotes": "• เพิ่มปุ่มด่วน '🔧 แก้จอเกมซูมออก / จอเล็กมุมซ้ายบน (คืนขนาด 100% ทันที)' แก้บั๊กจอ Roblox ย่อเหลือ 1/4 มุมซ้ายบนและเมนูเล็กบน HyperOS 3 / Android 16 ในแตะเดียว!\n• เปลี่ยนค่าเริ่มต้นความละเอียดเกมกลับเป็น '1.0x เต็มจอ (แนะนำ)' และล้างค่า downscale เก่า 0.50x ให้อัตโนมัติเมื่ออัปเดต\n• อัปเกรด Nexus NX2 Daemon เป็นโหมด 'Zero-Overhead Gaming Mode' (กิน CPU เบื้องหลัง <0.05%!) เลิกรันคำสั่ง SurfaceFlinger/Shizuku ถี่ๆ ระหว่างเล่นเกม ไม่แย่ง CPU แกนหลักจากเกมอีกต่อไป\n• คงการปลดล็อกจอสูงสุด 90Hz/120Hz + PowerHAL Fixed-Performance + คอมไพล์ ART (-m speed) และล้าง RAM เฉพาะตอนเปิดเกมหรือตอน RAM ใกล้เต็มจริงเท่านั้น"
 }

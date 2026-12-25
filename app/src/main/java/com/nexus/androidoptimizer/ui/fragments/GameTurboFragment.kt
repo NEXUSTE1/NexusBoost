@@ -56,17 +56,18 @@ class GameTurboFragment : Fragment() {
         binding.btnUnlockMaxHz.setOnClickListener {
             viewModel.unlockMaxRefreshRate()
         }
+        binding.btnFixZoomedScreen.setOnClickListener {
+            viewModel.fixZoomedGameScreens()
+        }
 
         binding.chipOcOff.setOnClickListener { viewModel.selectOverclockTier(OverclockTier.OFF) }
         binding.chipOcTurbo.setOnClickListener { viewModel.selectOverclockTier(OverclockTier.TURBO) }
         binding.chipOcGame.setOnClickListener { viewModel.selectOverclockTier(OverclockTier.OVERCLOCK) }
         binding.chipOcExtreme.setOnClickListener { viewModel.selectOverclockTier(OverclockTier.EXTREME) }
 
-        binding.chipDsAuto.setOnClickListener { viewModel.selectCustomDownscale(0) }
         binding.chipDs100.setOnClickListener { viewModel.selectCustomDownscale(100) }
-        binding.chipDs70.setOnClickListener { viewModel.selectCustomDownscale(70) }
-        binding.chipDs60.setOnClickListener { viewModel.selectCustomDownscale(60) }
-        binding.chipDs50.setOnClickListener { viewModel.selectCustomDownscale(50) }
+        binding.chipDs85.setOnClickListener { viewModel.selectCustomDownscale(85) }
+        binding.chipDs75.setOnClickListener { viewModel.selectCustomDownscale(75) }
 
         binding.btnApplyGameOc.setOnClickListener {
             val firstGame = viewModel.uiState.value.installedGames
@@ -153,7 +154,7 @@ class GameTurboFragment : Fragment() {
             binding.tvShizukuFeedback.visibility = View.GONE
         }
 
-        // 2. OC Tiers & Custom GPU Downscale Pills
+        // 2. OC Tiers & Safe Screen Scale Pills
         val tier = state.selectedOcTier
         binding.chipOcOff.isSelected = tier == OverclockTier.OFF
         binding.chipOcTurbo.isSelected = tier == OverclockTier.TURBO
@@ -162,11 +163,9 @@ class GameTurboFragment : Fragment() {
         binding.tvOcTierDesc.text = "${tier.labelTh}: ${tier.descTh}"
 
         val ds = state.customDownscaleX100
-        binding.chipDsAuto.isSelected = ds == 0
-        binding.chipDs100.isSelected = ds == 100
-        binding.chipDs70.isSelected = ds == 70
-        binding.chipDs60.isSelected = ds == 60
-        binding.chipDs50.isSelected = ds == 50
+        binding.chipDs100.isSelected = ds == 100 || ds == 0
+        binding.chipDs85.isSelected = ds == 85
+        binding.chipDs75.isSelected = ds == 75
 
         val plan = state.overclockPlan
         val gpuName = when (plan.targetGpuTier) {

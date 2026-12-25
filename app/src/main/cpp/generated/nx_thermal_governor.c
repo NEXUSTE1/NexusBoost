@@ -13,8 +13,11 @@
 #endif
 static inline int64_t nx_chk(int64_t i, int64_t n) { if ((uint64_t)i >= (uint64_t)n) abort(); return i; }
 
-int64_t nx_evaluate_system_health(int64_t frame_score, int64_t mem_pressure, int64_t cpu_load_pct, int64_t temp_c_x10, int64_t prev_temp_c_x10, int64_t storage_free_pct, int64_t anim_scale_x100, int64_t *restrict out_plan, int64_t out_plan_len);
 int64_t nx_therm_clamp(int64_t v, int64_t lo, int64_t hi);
+int64_t nx_evaluate_system_health(int64_t frame_score, int64_t mem_pressure, int64_t cpu_load_pct, int64_t temp_c_x10, int64_t prev_temp_c_x10, int64_t storage_free_pct, int64_t anim_scale_x100, int64_t *restrict out_plan, int64_t out_plan_len);
+NX_EXPORT int64_t nx_therm_clamp(int64_t v, int64_t lo, int64_t hi) {
+    return (((v < lo)) ? (lo) : ((((v > hi)) ? (hi) : (v))));
+}
 NX_EXPORT int64_t nx_evaluate_system_health(int64_t frame_score, int64_t mem_pressure, int64_t cpu_load_pct, int64_t temp_c_x10, int64_t prev_temp_c_x10, int64_t storage_free_pct, int64_t anim_scale_x100, int64_t *restrict out_plan, int64_t out_plan_len) {
     if ((out_plan_len < 6)) {
     return 0;
@@ -74,7 +77,4 @@ NX_EXPORT int64_t nx_evaluate_system_health(int64_t frame_score, int64_t mem_pre
     out_plan[nx_chk(4, out_plan_len)] = rec_anim;
     out_plan[nx_chk(5, out_plan_len)] = mask;
     return overall;
-}
-NX_EXPORT int64_t nx_therm_clamp(int64_t v, int64_t lo, int64_t hi) {
-    return (((v < lo)) ? (lo) : ((((v > hi)) ? (hi) : (v))));
 }

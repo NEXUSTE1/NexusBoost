@@ -442,12 +442,7 @@ object NexusNative {
             cpuFloor = clamp(cpuFloor, 25L, 60L)
             fixedPerf = 0L
         }
-        val downscale = when (lvl) {
-            3L -> if (fs < 65L) 55L else if (fs < 80L) 65L else 75L
-            2L -> if (fs < 75L) 70L else 80L
-            1L -> if (fs < 70L) 80L else 90L
-            else -> 100L
-        }
+        val downscale = 100L
         val trimThresh = if (inGame == 1L) 50L else if (lvl >= 2L) 62L else 72L
         val shouldTrim = if (lvl > 0L && mp >= trimThresh) 1L else 0L
         val boostScore = if (lvl == 0L) 0L else clamp((cpuFloor * 65L) / 100L + gpuTier * 15L + fixedPerf * 10L, 0L, 100L)
@@ -483,7 +478,7 @@ object NexusNative {
             )
         }
         return ContinuousDaemonDecision(
-            nextTickMs = out[0].coerceIn(2500L, 10_000L),
+            nextTickMs = out[0].coerceIn(15_000L, 30_000L),
             doRamSweep = out[1] == 1L,
             doClockEnforce = out[2] == 1L,
             targetCpuFloorPct = out[3].toInt().coerceIn(30, 95),
@@ -503,36 +498,35 @@ object NexusNative {
         val mp = clamp(memPressure, 0L, 100L)
         val gameActive = if (continuousLock == 1L || detectedGame == 1L) 1L else 0L
 
-        var sweepIntervalMs = 20_000L
-        var memThresh = 65L
+        var sweepIntervalMs = 60_000L
+        var memThresh = 82L
         var cpuFloor = 35L
         var gpuTier = 0L
-        var nextTick = 7000L
+        var nextTick = 25_000L
 
         if (gameActive == 1L && lvl > 0L) {
             when (lvl) {
-                3L -> { sweepIntervalMs = 6000L; memThresh = 30L; cpuFloor = 92L; gpuTier = 2L; nextTick = 3000L }
-                2L -> { sweepIntervalMs = 8000L; memThresh = 38L; cpuFloor = 80L; gpuTier = 2L; nextTick = 3500L }
-                else -> { sweepIntervalMs = 12_000L; memThresh = 48L; cpuFloor = 60L; gpuTier = 1L; nextTick = 4500L }
+                3L -> { sweepIntervalMs = 45_000L; memThresh = 78L; cpuFloor = 92L; gpuTier = 2L; nextTick = 20_000L }
+                2L -> { sweepIntervalMs = 55_000L; memThresh = 80L; cpuFloor = 80L; gpuTier = 2L; nextTick = 22_000L }
+                else -> { sweepIntervalMs = 60_000L; memThresh = 84L; cpuFloor = 60L; gpuTier = 1L; nextTick = 25_000L }
             }
         } else if (lvl > 0L) {
-            sweepIntervalMs = 18_000L; memThresh = 58L; cpuFloor = 50L; gpuTier = 1L; nextTick = 6000L
+            sweepIntervalMs = 60_000L; memThresh = 85L; cpuFloor = 50L; gpuTier = 1L; nextTick = 30_000L
         }
 
         var mode = if (lvl == 0L) 0L else if (gameActive == 1L) 2L else 1L
         if (tempCx10 >= 445L) {
-            cpuFloor = 40L; gpuTier = 0L; sweepIntervalMs = 15_000L; nextTick = 5000L; mode = 3L
+            cpuFloor = 40L; gpuTier = 0L; sweepIntervalMs = 90_000L; nextTick = 25_000L; mode = 3L
         } else if (tempCx10 >= 415L) {
             cpuFloor = clamp(cpuFloor - 18L, 45L, 72L)
             if (gpuTier > 1L) gpuTier = 1L
             mode = 3L
         }
 
-        val lowRam = if (availRamMb > 0L && availRamMb < 1800L) 1L else 0L
-        val forceExtreme = if (gameActive == 1L && lvl == 3L) 1L else 0L
-        val needSweep = if (mp >= memThresh || lowRam == 1L || forceExtreme == 1L) 1L else 0L
+        val lowRam = if (availRamMb > 0L && availRamMb < 650L) 1L else 0L
+        val needSweep = if (mp >= memThresh || lowRam == 1L) 1L else 0L
         val doSweep = if (lvl > 0L && needSweep == 1L && elapsedSweepMs >= sweepIntervalMs) 1L else 0L
-        val doClock = if (lvl > 0L && gameActive == 1L && elapsedClockMs >= 10_000L) 1L else 0L
+        val doClock = if (lvl > 0L && gameActive == 1L && elapsedClockMs >= 180_000L) 1L else 0L
         val aggr = if (lvl == 0L) 0L else clamp((cpuFloor * 60L) / 100L + gpuTier * 18L + if (gameActive == 1L) 14L else 0L, 0L, 100L)
 
         outCmd[0] = nextTick; outCmd[1] = doSweep; outCmd[2] = doClock

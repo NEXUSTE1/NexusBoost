@@ -117,20 +117,10 @@ class NexusEngineUnitTest {
         )
         assertTrue(coolGame.targetCpuMinPct >= 90)
         assertEquals(2, coolGame.targetGpuTier)
-        assertEquals(65, coolGame.targetDownscaleX100)
+        assertEquals(100, coolGame.targetDownscaleX100)
         assertTrue(coolGame.fixedPerfMode)
         assertTrue(coolGame.shouldAutoTrimRam)
         assertFalse(coolGame.thermalGuardActive)
-
-        val heavyLag = NexusNative.computeGameOverclock(
-            ocLevel = OverclockTier.EXTREME.level,
-            inGame = true,
-            frameScore = 50,
-            memPressure = 65,
-            tempCx10 = 355,
-            batteryPct = 85
-        )
-        assertEquals(55, heavyLag.targetDownscaleX100)
 
         val overheating = NexusNative.computeGameOverclock(
             ocLevel = OverclockTier.EXTREME.level,
@@ -158,23 +148,37 @@ class NexusEngineUnitTest {
     }
 
     @Test
-    fun continuousDaemonRunsWithoutUsageAccessAndBacksOffWhenHot() {
-        // Even with detectedGame=false (Usage Access restricted), continuousLock=true keeps Extreme OC active!
-        val cont = NexusNative.stepContinuousDaemon(
+    fun continuousDaemonRunsZeroOverheadAndSweepsOnlyWhenRamTight() {
+        // Zero-overhead during gameplay: normal RAM (2400MB, pressure 45%) does NOT trigger spam sweeps!
+        val quiet = NexusNative.stepContinuousDaemon(
             ocLevel = OverclockTier.EXTREME.level,
             continuousLock = true,
             detectedGame = false,
             memPressure = 45,
             availRamMb = 2400L,
             tempCx10 = 360,
-            elapsedSweepMs = 7_000L,
-            elapsedClockMs = 11_000L
+            elapsedSweepMs = 50_000L,
+            elapsedClockMs = 20_000L
         )
-        assertEquals(2, cont.activeMode)
-        assertTrue(cont.doRamSweep)
-        assertTrue(cont.doClockEnforce)
-        assertEquals(92, cont.targetCpuFloorPct)
-        assertEquals(3000L, cont.nextTickMs)
+        assertEquals(2, quiet.activeMode)
+        assertFalse(quiet.doRamSweep)
+        assertFalse(quiet.doClockEnforce)
+        assertEquals(20_000L, quiet.nextTickMs)
+
+        // When RAM is genuinely low (<650MB) & cooldown elapsed, sweep triggers + clock refreshes at >=180s
+        val tight = NexusNative.stepContinuousDaemon(
+            ocLevel = OverclockTier.EXTREME.level,
+            continuousLock = true,
+            detectedGame = false,
+            memPressure = 82,
+            availRamMb = 500L,
+            tempCx10 = 360,
+            elapsedSweepMs = 50_000L,
+            elapsedClockMs = 190_000L
+        )
+        assertEquals(2, tight.activeMode)
+        assertTrue(tight.doRamSweep)
+        assertTrue(tight.doClockEnforce)
 
         // When overheating (>= 44.5C), Nexus NX2 backs off smoothly to ThermalThrottleGuard (mode 3)
         val hot = NexusNative.stepContinuousDaemon(
@@ -184,13 +188,13 @@ class NexusEngineUnitTest {
             memPressure = 60,
             availRamMb = 2000L,
             tempCx10 = 450,
-            elapsedSweepMs = 8_000L,
+            elapsedSweepMs = 50_000L,
             elapsedClockMs = 12_000L
         )
         assertEquals(3, hot.activeMode)
         assertEquals(40, hot.targetCpuFloorPct)
         assertEquals(0, hot.targetGpuTier)
-        assertFalse(hot.doRamSweep) // waits 15s cooldown when hot
+        assertFalse(hot.doRamSweep)
     }
 
     @Test

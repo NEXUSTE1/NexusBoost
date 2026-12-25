@@ -172,11 +172,11 @@ class OptimizerViewModel(application: Application) : AndroidViewModel(applicatio
             lowMemThreshKb = snap.lowMemThresholdKb,
         )
 
-        // When Shizuku is connected, poll REAL hardware SurfaceFlinger timestamps every 2 seconds
+        // Poll SurfaceFlinger gently every 5s ONLY while app UI is open (zero gameplay lag)
         var realSf = _uiState.value.realGameFps
         var realSfLayer = _uiState.value.realGameFpsLayer
         val nowMs = System.currentTimeMillis()
-        if (ShizukuBridge.isReady() && (nowMs - lastSurfaceFlingerPollMs) >= 2000L) {
+        if (ShizukuBridge.isReady() && (nowMs - lastSurfaceFlingerPollMs) >= 5000L) {
             lastSurfaceFlingerPollMs = nowMs
             val targetPkg = _uiState.value.autoBoostLive.activeGamePkg
                 ?: _uiState.value.installedGames.firstOrNull { it.packageName.contains("roblox", ignoreCase = true) }?.packageName
@@ -262,6 +262,22 @@ class OptimizerViewModel(application: Application) : AndroidViewModel(applicatio
         ocEngine.setCustomDownscaleX100(x100)
         _uiState.update { it.copy(customDownscaleX100 = ocEngine.getCustomDownscaleX100()) }
         viewModelScope.launch(Dispatchers.IO) { sampleOnce() }
+    }
+
+    fun fixZoomedGameScreens() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(shizukuFeedbackMsg = "กำลังรีเซ็ตขนาดจอเกมทุกเกมกลับเป็น 100% เต็มจอ...") }
+            val priv = optimizerEngine.checkPrivileges()
+            val res = ocEngine.fixZoomedGameScreensNow(priv)
+            withContext(Dispatchers.IO) { sampleOnce() }
+            _uiState.update {
+                it.copy(
+                    customDownscaleX100 = 100,
+                    shizukuFeedbackMsg = res.messageTh,
+                    lastTweakResult = res,
+                )
+            }
+        }
     }
 
     fun unlockMaxRefreshRate() {

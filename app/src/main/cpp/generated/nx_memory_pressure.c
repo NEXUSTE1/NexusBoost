@@ -13,8 +13,11 @@
 #endif
 static inline int64_t nx_chk(int64_t i, int64_t n) { if ((uint64_t)i >= (uint64_t)n) abort(); return i; }
 
-int64_t nx_classify_memory_pressure(int64_t total_kb, int64_t avail_kb, int64_t cached_kb, int64_t swap_total_kb, int64_t swap_free_kb, int64_t low_mem_thresh_kb, int64_t *restrict out_metrics, int64_t out_metrics_len);
 int64_t nx_mem_clamp(int64_t v, int64_t lo, int64_t hi);
+int64_t nx_classify_memory_pressure(int64_t total_kb, int64_t avail_kb, int64_t cached_kb, int64_t swap_total_kb, int64_t swap_free_kb, int64_t low_mem_thresh_kb, int64_t *restrict out_metrics, int64_t out_metrics_len);
+NX_EXPORT int64_t nx_mem_clamp(int64_t v, int64_t lo, int64_t hi) {
+    return (((v < lo)) ? (lo) : ((((v > hi)) ? (hi) : (v))));
+}
 NX_EXPORT int64_t nx_classify_memory_pressure(int64_t total_kb, int64_t avail_kb, int64_t cached_kb, int64_t swap_total_kb, int64_t swap_free_kb, int64_t low_mem_thresh_kb, int64_t *restrict out_metrics, int64_t out_metrics_len) {
     if (((total_kb <= 0) || (out_metrics_len < 5))) {
     return 0;
@@ -63,7 +66,4 @@ NX_EXPORT int64_t nx_classify_memory_pressure(int64_t total_kb, int64_t avail_kb
     out_metrics[nx_chk(3, out_metrics_len)] = pressure;
     out_metrics[nx_chk(4, out_metrics_len)] = action;
     return pressure;
-}
-NX_EXPORT int64_t nx_mem_clamp(int64_t v, int64_t lo, int64_t hi) {
-    return (((v < lo)) ? (lo) : ((((v > hi)) ? (hi) : (v))));
 }

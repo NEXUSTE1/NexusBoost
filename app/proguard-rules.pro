@@ -2,6 +2,9 @@
 -keep class com.nexus.androidoptimizer.nexus.NexusNative {
     *;
 }
+-keep class com.nexus.androidoptimizer.nexus.Nx3Native {
+    *;
+}
 -keepclasseswithmembernames,includedescriptorclasses class * {
     native <methods>;
 }

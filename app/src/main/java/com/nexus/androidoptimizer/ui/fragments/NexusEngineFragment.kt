@@ -128,6 +128,23 @@ class NexusEngineFragment : Fragment() {
                         val ringMops = res.ringKopsPerSec / 1000.0
                         val pmmMops = res.pmmKopsPerSec / 1000.0
                         val statusStr = if (res.allPassed) "PASS ✓ (Bit-Exact & Zero Leaks)" else "FAIL"
+                        val nx3Block = if (res.nx3EngineActive) {
+                            String.format(
+                                Locale.US,
+                                "\n--- Nexus v3.1 (NX3) Native Engine (libnexus_nx3.so) ---\n" +
+                                    "Zero-Alloc Kernel Telemetry Probe: %.1f µs/call\n" +
+                                    "NEON/AVX2 SIMD frame_stats (1,024f): %.2f µs/call\n" +
+                                    "Closed-Loop PSI+Thermal Daemon: %d ns/tick\n" +
+                                    "Hardware CRC32C Throughput: %d MB/s | RFC3720=%s",
+                                res.nx3ProbeNs / 1000.0,
+                                res.nx3SimdFrameNs / 1000.0,
+                                res.nx3DaemonNs,
+                                res.nx3CrcMbps,
+                                if (res.nx3RfcPassed) "VERIFIED ✓" else "FAIL"
+                            )
+                        } else {
+                            "\nNX3 Native Library: Fallback Mode"
+                        }
                         binding.tvBenchOutput.text = String.format(
                             Locale.US,
                             "Status: %s\n" +
@@ -137,16 +154,22 @@ class NexusEngineFragment : Fragment() {
                                 "NX2 frame_analyzer (120 frames): %d ns/call\n" +
                                 "NXI ARM64 NEON sum([10..80]): %d (expected 360)\n" +
                                 "Z3-Proved score_mixer: sum=%d | digest=%s\n" +
-                                "Total Self-Test Wall Time: %.2f ms",
+                                "Total Self-Test Wall Time: %.2f ms%s",
                             statusStr,
-                            if (res.nativeEngineActive) "YES (libnexus_opt.so)" else "NO (Fallback)",
+                            when {
+                                res.nx3EngineActive && res.nativeEngineActive -> "YES (libnexus_nx3.so + libnexus_opt.so)"
+                                res.nx3EngineActive -> "YES (libnexus_nx3.so)"
+                                res.nativeEngineActive -> "YES (libnexus_opt.so)"
+                                else -> "NO (JVM Fallback)"
+                            },
                             ringMops,
                             pmmMops,
                             res.nx2LatencyNs,
                             res.nxiCpuSumValue,
                             res.nxiMixerScore,
                             if (res.nxiMixerHashPassed) "VERIFIED ✓" else "MISMATCH",
-                            res.totalBenchUs / 1000.0
+                            res.totalBenchUs / 1000.0,
+                            nx3Block
                         )
                     }
                 }

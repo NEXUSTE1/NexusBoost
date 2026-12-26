@@ -266,4 +266,25 @@ class NexusEngineUnitTest {
         assertEquals(PerformanceMode.GAME, PerformanceMode.fromId("game"))
         assertEquals(PerformanceMode.BALANCED, PerformanceMode.fromId("balanced"))
     }
+
+    @Test
+    fun nx3BridgeAndPsiOverloadsWorkSafelyOnJvm() {
+        assertTrue(NexusNative.engineInfo().contains("Nexus"))
+        // On host JVM without Android Bionic .so, probeHardwareNx3 must fail closed (null) and never throw
+        assertEquals(null, NexusNative.probeHardwareNx3())
+        // PSI-aware overloads must execute cleanly in JVM fallback
+        val mem = NexusNative.classifyMemory(
+            totalKb = 8_000_000L, availKb = 2_000_000L, cachedKb = 500_000L,
+            swapTotalKb = 2_000_000L, swapFreeKb = 1_000_000L, lowMemThreshKb = 250_000L,
+            psiAvg10X100 = 1500L
+        )
+        assertTrue(mem.compositePressure in 1..100)
+        val dec = NexusNative.stepContinuousDaemon(
+            ocLevel = OverclockTier.EXTREME.level, continuousLock = true, detectedGame = true,
+            memPressure = mem.compositePressure, availRamMb = 1900L, tempCx10 = 365,
+            elapsedSweepMs = 10_000L, elapsedClockMs = 10_000L, psiAvg10X100 = 1500L, frameSmoothness = 90
+        )
+        assertEquals(2, dec.activeMode)
+        assertTrue(AppUpdater.compareVersions("3.0.0", "2.6.1") > 0)
+    }
 }

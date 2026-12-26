@@ -90,8 +90,8 @@ class NexusAutoBoostService : Service() {
 
         ocEngine.setAutoBoostEnabled(true)
         val notif = buildNotification(
-            "Nexus Continuous OC เปิดทำงาน",
-            "กำลังรัน Nexus NX2 Daemon คุมเกมและ RAM ต่อเนื่องอัตโนมัติ"
+            "Nexus v3.1 (NX3) Optimizer เปิดทำงาน",
+            "กำลังรัน Nexus v3.1 Native NEON Daemon คุม RAM, PSI และความร้อนอัตโนมัติ"
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
@@ -109,7 +109,7 @@ class NexusAutoBoostService : Service() {
             running = true,
             continuousGameOcActive = ocEngine.isContinuousGameOcLock(),
             shizukuActive = ShizukuBridge.isReady(),
-            lastActionTh = "เริ่มทำงานต่อเนื่องแล้ว (Nexus NX2 Continuous Daemon)"
+            lastActionTh = "เริ่มทำงานต่อเนื่องแล้ว (Nexus v3.1 NX3 Native Daemon)"
         )
 
         monitorJob = serviceScope.launch {
@@ -118,9 +118,11 @@ class NexusAutoBoostService : Service() {
                 try {
                     val now = System.currentTimeMillis()
                     val snap = telemetryReader.readSnapshot()
+                    val psiX100 = if (snap.psiMemAvg10Pct >= 0f) (snap.psiMemAvg10Pct * 100f).toLong() else -1L
                     val mem = NexusNative.classifyMemory(
                         snap.totalRamKb, snap.availRamKb, snap.cachedRamKb,
-                        snap.swapTotalKb, snap.swapFreeKb, snap.lowMemThresholdKb
+                        snap.swapTotalKb, snap.swapFreeKb, snap.lowMemThresholdKb,
+                        psiAvg10X100 = psiX100
                     )
                     val availMb = snap.availRamKb / 1024L
                     val continuousLock = ocEngine.isContinuousGameOcLock()
@@ -134,8 +136,7 @@ class NexusAutoBoostService : Service() {
                     val elapsedSweep = if (lastSweepMs == 0L) 120_000L else (now - lastSweepMs)
                     val elapsedClock = if (lastClockMs == 0L) 300_000L else (now - lastClockMs)
 
-                    // Native Nexus NX2 Zero-Overhead Daemon State Machine (continuous_oc_daemon.nx2)
-                    // Sleeps 20-30s and NEVER spams Shizuku/SurfaceFlinger during active gameplay!
+                    // Native Nexus v3.1 (NX3) Zero-Overhead PSI+Thermal Daemon (nexus_boost_v3.nx3b)
                     val decision = NexusNative.stepContinuousDaemon(
                         ocLevel = effectiveTier.level,
                         continuousLock = continuousLock,
@@ -145,6 +146,7 @@ class NexusAutoBoostService : Service() {
                         tempCx10 = (snap.tempCelsius * 10f).toInt(),
                         elapsedSweepMs = elapsedSweep,
                         elapsedClockMs = elapsedClock,
+                        psiAvg10X100 = psiX100,
                     )
                     sleepMs = decision.nextTickMs
 
@@ -154,13 +156,16 @@ class NexusAutoBoostService : Service() {
                     var statusLine = buildString {
                         append(
                             when {
-                                decision.activeMode == 3 -> "Thermal Guard"
-                                shizukuReady && continuousLock -> "Zero-Lag Shizuku OC"
-                                continuousLock -> "Zero-Lag Auto OC"
-                                else -> "Auto Guard"
+                                decision.activeMode == 3 -> "NX3 Thermal Guard"
+                                shizukuReady && continuousLock -> "NX3 Zero-Lag Shizuku"
+                                continuousLock -> "NX3 Zero-Lag Auto"
+                                else -> "NX3 Auto Guard"
                             }
                         )
                         append(" • RAM ว่าง ${availMb}MB (${mem.ramUsedPct}%) • ${String.format(Locale.US, "%.1f°C", snap.tempCelsius)}")
+                        if (snap.psiMemAvg10Pct >= 0f) {
+                            append(String.format(Locale.US, " • PSI %.1f%%", snap.psiMemAvg10Pct))
+                        }
                     }
 
                     // 1. RAM sweep ONLY when memory is genuinely low (<650MB or high pressure) or game just launched

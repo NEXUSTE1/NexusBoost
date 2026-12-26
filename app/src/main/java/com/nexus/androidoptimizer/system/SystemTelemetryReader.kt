@@ -45,6 +45,8 @@ data class DeviceTelemetry(
     val animatorDurationScale: Float,
     val deviceModel: String,
     val androidVersionLabel: String,
+    val psiMemAvg10Pct: Float = -1f,
+    val nativeProbeActive: Boolean = false,
 ) {
     val maxAnimScaleX100: Int
         get() = (maxOf(windowAnimScale, transitionAnimScale, animatorDurationScale) * 100f).roundToInt()
@@ -52,8 +54,9 @@ data class DeviceTelemetry(
 
 /**
  * Defensive hardware & Android OS telemetry reader.
- * Every /proc and /sys access is wrapped with SELinux/OEM fallbacks so it never crashes
- * on any Android version from API 24 (Android 7) through API 36 (Android 16).
+ * Uses Nexus v3.1 (NX3) zero-alloc native kernel probe first (single-syscall /proc/meminfo,
+ * Linux PSI /proc/pressure/memory, /sys/class/thermal, cpufreq), falling back gracefully to
+ * Android ActivityManager/BatteryManager whenever SELinux restricts sysfs/procfs.
  */
 class SystemTelemetryReader(private val context: Context) {
 
@@ -64,30 +67,69 @@ class SystemTelemetryReader(private val context: Context) {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
         val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
 
-        // 1. Memory info (ActivityManager + /proc/meminfo enrichment)
+        // 0. Nexus v3.1 zero-alloc single-call native kernel hardware probe!
+        val nx3Hw = NexusNative.probeHardwareNx3()
+
+        // 1. Memory info (NX3 single-syscall /proc/meminfo + ActivityManager fallback)
         val amInfo = ActivityManager.MemoryInfo()
         try {
             am?.getMemoryInfo(amInfo)
         } catch (_: Throwable) {
         }
-        val procMem = readProcMemInfo()
-        val totalRamKb = (procMem["MemTotal"] ?: (amInfo.totalMem / 1024L)).coerceAtLeast(1L)
-        val availRamKb = (if (amInfo.availMem > 0L) amInfo.availMem / 1024L else procMem["MemAvailable"] ?: 0L)
-            .coerceIn(0L, totalRamKb)
-        val cachedRamKb = ((procMem["Cached"] ?: 0L) + (procMem["Buffers"] ?: 0L)).coerceAtLeast(0L)
-        val swapTotalKb = (procMem["SwapTotal"] ?: 0L).coerceAtLeast(0L)
-        val swapFreeKb = (procMem["SwapFree"] ?: 0L).coerceIn(0L, swapTotalKb)
+        val procMem = if (nx3Hw != null && nx3Hw.memOk) emptyMap() else readProcMemInfo()
+        val totalRamKb = (
+            if (nx3Hw != null && nx3Hw.memOk) nx3Hw.totalRamKb
+            else procMem["MemTotal"] ?: (amInfo.totalMem / 1024L)
+        ).coerceAtLeast(1L)
+        val availRamKb = (
+            if (amInfo.availMem > 0L) amInfo.availMem / 1024L
+            else if (nx3Hw != null && nx3Hw.memOk) nx3Hw.availRamKb
+            else procMem["MemAvailable"] ?: 0L
+        ).coerceIn(0L, totalRamKb)
+        val cachedRamKb = (
+            if (nx3Hw != null && nx3Hw.memOk) nx3Hw.cachedRamKb + nx3Hw.buffersRamKb
+            else (procMem["Cached"] ?: 0L) + (procMem["Buffers"] ?: 0L)
+        ).coerceAtLeast(0L)
+        val swapTotalKb = (
+            if (nx3Hw != null && nx3Hw.memOk) nx3Hw.swapTotalKb
+            else procMem["SwapTotal"] ?: 0L
+        ).coerceAtLeast(0L)
+        val swapFreeKb = (
+            if (nx3Hw != null && nx3Hw.memOk) nx3Hw.swapFreeKb
+            else procMem["SwapFree"] ?: 0L
+        ).coerceIn(0L, swapTotalKb)
         val lowMemThreshKb = (amInfo.threshold / 1024L).coerceAtLeast(0L)
+        val psiPct = if (nx3Hw != null && nx3Hw.psiMemAvg10X100 >= 0L) {
+            nx3Hw.psiMemAvg10X100 / 100f
+        } else {
+            -1f
+        }
 
-        // 2. CPU cores, frequencies & utilization (using Nexus NXI 8-lane NEON sum!)
-        val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
-        val (avgMhz, maxMhz, freqRatioPct, governor) = readCpuFreqAndGovernor(cores)
+        // 2. CPU cores, frequencies & utilization (NX3 zero-alloc cpufreq + fallback)
+        val cores = (nx3Hw?.cpuCores ?: Runtime.getRuntime().availableProcessors()).coerceAtLeast(1)
+        val (avgMhz, maxMhz, freqRatioPct, governor) = if (nx3Hw != null && nx3Hw.cpuAvgCurKhz > 0L) {
+            val curM = (nx3Hw.cpuAvgCurKhz / 1000L).toInt()
+            val maxM = (nx3Hw.cpuAvgMaxKhz / 1000L).toInt().coerceAtLeast(curM)
+            val ratioP = (nx3Hw.cpuThrottleRatioX1000 / 10L).toInt().coerceIn(5, 100)
+            val gov = try {
+                File("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor").readText().trim().ifEmpty { "schedutil" }
+            } catch (_: Throwable) {
+                "nx3-native"
+            }
+            CpuFreqSnapshot(curM, maxM, ratioP, gov)
+        } else {
+            readCpuFreqAndGovernor(cores)
+        }
         val procStatPct = readProcStatCpuPct()
         val cpuLoadPct = (procStatPct ?: freqRatioPct).coerceIn(0, 100)
 
-        // 3. Battery & Thermal
+        // 3. Battery & Thermal (NX3 thermal scanner + BatteryManager fallback)
         val (batteryPct, batteryTempC, isCharging) = readBatteryInfo()
-        val thermalTempC = readThermalTempFallback(batteryTempC)
+        val thermalTempC = if (nx3Hw != null && nx3Hw.thermalMc in 15_000L..115_000L) {
+            nx3Hw.thermalMc / 1000f
+        } else {
+            readThermalTempFallback(batteryTempC)
+        }
         val thermalLabel = readThermalStatusLabel(pm, thermalTempC)
         val powerSave = try {
             pm?.isPowerSaveMode == true
@@ -145,6 +187,8 @@ class SystemTelemetryReader(private val context: Context) {
             animatorDurationScale = animScale,
             deviceModel = model.ifEmpty { "Android Device" },
             androidVersionLabel = ver,
+            psiMemAvg10Pct = psiPct,
+            nativeProbeActive = nx3Hw != null && nx3Hw.memOk,
         )
     }
 

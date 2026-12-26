@@ -65,6 +65,22 @@ data class SurfaceFlingerFpsResult(
     val gameSmoothnessScore: Int,
 )
 
+data class Nx3HardwareProbe(
+    val memOk: Boolean,
+    val totalRamKb: Long,
+    val availRamKb: Long,
+    val cachedRamKb: Long,
+    val buffersRamKb: Long,
+    val swapTotalKb: Long,
+    val swapFreeKb: Long,
+    val psiMemAvg10X100: Long,
+    val thermalMc: Long,
+    val cpuCores: Int,
+    val cpuAvgCurKhz: Long,
+    val cpuAvgMaxKhz: Long,
+    val cpuThrottleRatioX1000: Long,
+)
+
 data class NativeBenchmarkResult(
     val allPassed: Boolean,
     val ringKopsPerSec: Long,
@@ -75,17 +91,26 @@ data class NativeBenchmarkResult(
     val nxiMixerHashPassed: Boolean,
     val totalBenchUs: Long,
     val nativeEngineActive: Boolean,
+    val nx3EngineActive: Boolean = false,
+    val nx3ProbeNs: Long = 0L,
+    val nx3SimdFrameNs: Long = 0L,
+    val nx3DaemonNs: Long = 0L,
+    val nx3CrcMbps: Long = 0L,
+    val nx3RfcPassed: Boolean = false,
 )
 
 /**
- * Thread-safe JNI bridge to libnexus_opt.so compiled directly from Nexus v2.4.0
- * (6x .nx2, 2x .nxi, and domain_os.py freestanding primitives).
- * Includes an exact Kotlin mirror fallback for JVM unit testing without Android Bionic.
+ * Thread-safe JNI bridge to libnexus_nx3.so (Nexus v3.1 machine-first NEON/AVX2 engine)
+ * and libnexus_opt.so (Nexus v2.4.0 NX2/NXI companion kernels).
+ * Includes exact Kotlin mirror fallbacks for JVM unit testing without Android Bionic.
  */
 object NexusNative {
     @Volatile
     var isNativeLoaded: Boolean = false
         private set
+
+    val isNx3Loaded: Boolean
+        get() = Nx3Native.isLoaded
 
     init {
         isNativeLoaded = try {
@@ -101,6 +126,32 @@ object NexusNative {
     fun ensureInitialized() {
         if (isNativeLoaded) {
             nativeRingReset()
+        }
+    }
+
+    /** Zero-alloc single-syscall hardware telemetry probe compiled from Nexus v3.1 (`nexus_boost_v3.nx3b`). */
+    fun probeHardwareNx3(): Nx3HardwareProbe? {
+        if (!Nx3Native.isLoaded) return null
+        return try {
+            val out = LongArray(12)
+            val ok = Nx3Native.nx3ProbeHardware(out)
+            Nx3HardwareProbe(
+                memOk = ok == 1L && out[0] > 0L,
+                totalRamKb = out[0],
+                availRamKb = out[1],
+                cachedRamKb = out[2],
+                buffersRamKb = out[3],
+                swapTotalKb = out[4],
+                swapFreeKb = out[5],
+                psiMemAvg10X100 = out[6],
+                thermalMc = out[7],
+                cpuCores = out[8].toInt().coerceAtLeast(1),
+                cpuAvgCurKhz = out[9],
+                cpuAvgMaxKhz = out[10],
+                cpuThrottleRatioX1000 = out[11],
+            )
+        } catch (_: Throwable) {
+            null
         }
     }
 
@@ -161,10 +212,15 @@ object NexusNative {
     private val jvmRingFrames = ArrayDeque<Long>(128)
 
     fun engineInfo(): String {
-        return if (isNativeLoaded) {
-            nativeGetEngineInfo()
-        } else {
-            "Nexus v2.4.0 Reference Fallback (JVM Mode)"
+        return when {
+            Nx3Native.isLoaded && isNativeLoaded ->
+                "${Nx3Native.nativeGetNx3EngineInfo()} • ${nativeGetEngineInfo()}"
+            Nx3Native.isLoaded ->
+                Nx3Native.nativeGetNx3EngineInfo()
+            isNativeLoaded ->
+                nativeGetEngineInfo()
+            else ->
+                "Nexus v3.1 (NX3) Reference Fallback (JVM Mode)"
         }
     }
 
@@ -215,6 +271,22 @@ object NexusNative {
     }
 
     fun analyzeFrames(frameUs: LongArray, budgetUs: Long): FrameAnalysis {
+        if (Nx3Native.isLoaded && frameUs.isNotEmpty()) {
+            val out = LongArray(8)
+            val valid = Nx3Native.nx3AnalyzeFrames(frameUs, budgetUs, out)
+            if (valid > 0L) {
+                return FrameAnalysis(
+                    validFrames = out[0],
+                    avgFrameUs = out[1],
+                    maxFrameUs = out[2],
+                    jankCount = out[3],
+                    freezeCount = out[4],
+                    smoothnessScore = out[7].toInt().coerceIn(0, 100),
+                    effectiveFps = out[5] / 10f,
+                    avgJitterUs = out[6],
+                )
+            }
+        }
         val out = LongArray(8)
         if (isNativeLoaded) {
             nativeAnalyzeFrames(frameUs, budgetUs, out)
@@ -301,10 +373,13 @@ object NexusNative {
         cachedKb: Long,
         swapTotalKb: Long,
         swapFreeKb: Long,
-        lowMemThreshKb: Long
+        lowMemThreshKb: Long,
+        psiAvg10X100: Long = -1L
     ): MemoryPressureResult {
         val out = LongArray(5)
-        if (isNativeLoaded) {
+        if (Nx3Native.isLoaded) {
+            Nx3Native.nx3ClassifyMemory(totalKb, availKb, cachedKb, swapTotalKb, swapFreeKb, psiAvg10X100, out)
+        } else if (isNativeLoaded) {
             nativeClassifyMemory(totalKb, availKb, cachedKb, swapTotalKb, swapFreeKb, lowMemThreshKb, out)
         } else {
             fallbackClassifyMemory(totalKb, availKb, cachedKb, swapTotalKb, swapFreeKb, lowMemThreshKb, out)
@@ -461,12 +536,20 @@ object NexusNative {
         availRamMb: Long,
         tempCx10: Int,
         elapsedSweepMs: Long,
-        elapsedClockMs: Long
+        elapsedClockMs: Long,
+        psiAvg10X100: Long = -1L,
+        frameSmoothness: Int = 95
     ): ContinuousDaemonDecision {
         val out = LongArray(7)
         val cLock = if (continuousLock) 1L else 0L
         val dGame = if (detectedGame) 1L else 0L
-        if (isNativeLoaded) {
+        if (Nx3Native.isLoaded) {
+            Nx3Native.nx3StepDaemon(
+                ocLevel.toLong(), cLock, dGame, memPressure.toLong(),
+                availRamMb, psiAvg10X100, tempCx10.toLong(), frameSmoothness.toLong(),
+                elapsedSweepMs, elapsedClockMs, out
+            )
+        } else if (isNativeLoaded) {
             nativeStepContinuousDaemon(
                 ocLevel.toLong(), cLock, dGame, memPressure.toLong(),
                 availRamMb, tempCx10.toLong(), elapsedSweepMs, elapsedClockMs, out
@@ -478,7 +561,7 @@ object NexusNative {
             )
         }
         return ContinuousDaemonDecision(
-            nextTickMs = out[0].coerceIn(15_000L, 30_000L),
+            nextTickMs = out[0].coerceIn(10_000L, 30_000L),
             doRamSweep = out[1] == 1L,
             doClockEnforce = out[2] == 1L,
             targetCpuFloorPct = out[3].toInt().coerceIn(30, 95),
@@ -560,11 +643,31 @@ object NexusNative {
     }
 
     fun runNativeBenchmark(ringIters: Int = 200_000, pmmIters: Int = 50_000): NativeBenchmarkResult {
+        var nx3Ok = false
+        var nx3ProbeNs = 0L
+        var nx3FrameNs = 0L
+        var nx3DaemonNs = 0L
+        var nx3CrcMbps = 0L
+        var nx3Rfc = false
+        if (Nx3Native.isLoaded) {
+            try {
+                val bn = LongArray(7)
+                val r = Nx3Native.nx3SelfBenchmark(200L, bn)
+                nx3Ok = (r == 1L && bn[4] == 1L)
+                nx3ProbeNs = bn[0]
+                nx3FrameNs = bn[1]
+                nx3DaemonNs = bn[2]
+                nx3CrcMbps = bn[3]
+                nx3Rfc = (bn[4] == 1L)
+            } catch (_: Throwable) {
+                nx3Ok = false
+            }
+        }
         if (isNativeLoaded) {
             val out = LongArray(8)
             val ok = nativeRunBenchmark(ringIters, pmmIters, out)
             return NativeBenchmarkResult(
-                allPassed = ok && out[0] == 1L,
+                allPassed = ok && out[0] == 1L && (!Nx3Native.isLoaded || nx3Ok),
                 ringKopsPerSec = out[1],
                 pmmKopsPerSec = out[2],
                 nx2LatencyNs = out[3],
@@ -573,6 +676,12 @@ object NexusNative {
                 nxiMixerHashPassed = out[6] == 1L,
                 totalBenchUs = out[7],
                 nativeEngineActive = true,
+                nx3EngineActive = Nx3Native.isLoaded,
+                nx3ProbeNs = nx3ProbeNs,
+                nx3SimdFrameNs = nx3FrameNs,
+                nx3DaemonNs = nx3DaemonNs,
+                nx3CrcMbps = nx3CrcMbps,
+                nx3RfcPassed = nx3Rfc,
             )
         }
         val t0 = System.nanoTime()
@@ -591,6 +700,12 @@ object NexusNative {
             nxiMixerHashPassed = mixDigest == expectedDigest,
             totalBenchUs = dtUs,
             nativeEngineActive = false,
+            nx3EngineActive = Nx3Native.isLoaded,
+            nx3ProbeNs = nx3ProbeNs,
+            nx3SimdFrameNs = nx3FrameNs,
+            nx3DaemonNs = nx3DaemonNs,
+            nx3CrcMbps = nx3CrcMbps,
+            nx3RfcPassed = nx3Rfc,
         )
     }
 

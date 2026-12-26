@@ -1,16 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="nexus_bg">#0B101B</color>
-    <color name="nexus_surface">#131B2E</color>
-    <color name="nexus_surface_elevated">#1A2540</color>
-    <color name="nexus_border">#253454</color>
-    <color name="nexus_emerald">#00E5A0</color>
-    <color name="nexus_emerald_dim">#1A00E5A0</color>
-    <color name="nexus_cyan">#38BDF8</color>
-    <color name="nexus_amber">#F59E0B</color>
+    <color name="nexus_bg">#070B14</color>
+    <color name="nexus_surface">#0F172A</color>
+    <color name="nexus_surface_elevated">#17233D</color>
+    <color name="nexus_border">#243659</color>
+    <color name="nexus_emerald">#00F0A8</color>
+    <color name="nexus_emerald_dim">#1F00F0A8</color>
+    <color name="nexus_cyan">#22D3EE</color>
+    <color name="nexus_violet">#A78BFA</color>
+    <color name="nexus_amber">#FBBF24</color>
     <color name="nexus_coral">#FB7185</color>
     <color name="nexus_text_primary">#F8FAFC</color>
     <color name="nexus_text_secondary">#94A3B8</color>
     <color name="nexus_text_muted">#64748B</color>
-    <color name="nexus_on_emerald">#042017</color>
+    <color name="nexus_on_emerald">#031F17</color>
+    <color name="nexus_on_cyan">#041826</color>
 </resources>

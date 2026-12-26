@@ -9,29 +9,30 @@ data class FrameGenLiveState(
     val active: Boolean = false,
     val multiplier: Int = 2,
     val effectiveMultiplier: Int = 1,
-    val flowQualityFast: Boolean = true,
+    val flowQualityFast: Boolean = false, // Default FALSE = Crisp 1920p Sharp mode!
     val realFps: Float = 0f,
     val generatedFps: Float = 0f,
     val p95FrameUs: Long = 16_667L,
     val fpsDropLevel: Int = 0, // 0=smooth, 1=drop, 2=severe drop
     val fpsDropEvents: Int = 0,
     val bypassActive: Boolean = false,
+    val bypassReason: String = "", // "", "SMOOTH", "LOW_FPS", "THERMAL", "GPU_LOAD", "WAIT_GAME"
     val fullOpacityTrustedMode: Boolean = false,
     val captureWidth: Int = 0,
     val captureHeight: Int = 0,
     val gpuPassMs: Float = 0f,
-    val statusTh: String = "ปิด FrameGen อยู่",
+    val statusTh: String = "ปิด FrameGen อยู่ (แนะนำใช้ Zero-Lag Native Boost เป็นหลัก)",
     val lastErrorTh: String? = null,
 )
 
 /**
- * Shared state & user preferences for Nexus Real-Time Optical-Flow FrameGen
- * and the standalone Floating FPS / Drop Monitor HUD.
+ * Shared state & user preferences for Nexus v3.3 Ultra-Light Optical-Flow FrameGen
+ * and the Zero-Overhead Floating FPS / Drop Monitor HUD.
  */
 object FrameGenStateHolder {
     private const val PREFS = "nexus_framegen_prefs"
     private const val KEY_MULT = "fg_multiplier"
-    private const val KEY_FAST_FLOW = "fg_fast_flow"
+    private const val KEY_FAST_FLOW = "fg_fast_flow_v33"
     private const val KEY_HUD_ENABLED = "fg_hud_enabled"
 
     private val _liveState = MutableStateFlow(FrameGenLiveState())
@@ -41,7 +42,7 @@ object FrameGenStateHolder {
         _liveState.value = transform(_liveState.value)
     }
 
-    fun resetInactive(statusTh: String = "ปิด FrameGen อยู่", errorTh: String? = null) {
+    fun resetInactive(statusTh: String = "ปิด FrameGen อยู่ (ใช้ Zero-Lag Boost ได้เลย)", errorTh: String? = null) {
         val cur = _liveState.value
         _liveState.value = FrameGenLiveState(
             active = false,
@@ -61,8 +62,9 @@ object FrameGenStateHolder {
         update { it.copy(multiplier = safe) }
     }
 
+    /** Default FALSE in v3.3 = Sharp 1920p mode (only ~8% Mali-G57 GPU with new 1-fetch/3-fetch shader!). */
     fun isFastFlowMode(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_FAST_FLOW, true)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_FAST_FLOW, false)
 
     fun setFastFlowMode(context: Context, fast: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_FAST_FLOW, fast).apply()

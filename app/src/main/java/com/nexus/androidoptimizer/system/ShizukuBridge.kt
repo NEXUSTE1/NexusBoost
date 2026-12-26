@@ -105,6 +105,7 @@ object ShizukuBridge {
         }
     }
 
+    @Suppress("UNUSED_PARAMETER")
     fun refreshState(autoBind: Boolean = true, forceRetry: Boolean = false): ShizukuStatus {
         refreshStateInternal()
         return _status.value

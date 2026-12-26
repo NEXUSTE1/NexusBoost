@@ -1,9 +1,9 @@
 {
-  "version": "3.2.0",
-  "versionCode": 320,
-  "apkUrl": "https://raw.githubusercontent.com/NEXUSTE1/NexusBoost/main/releases/NexusBoost-v3.2.0-release.apk",
-  "sha256": "a682248b9f4dcefbdb9bc3b076951cf7c69bb911d956b3ac28c6281ebe9825d4",
-  "sizeBytes": 733871,
-  "releasePageUrl": "https://github.com/NEXUSTE1/NexusBoost/releases/tag/v3.2.0",
-  "releaseNotes": "• แก้ภาพเบลอมากบนจอ 2.5K: เพิ่มความละเอียดจับภาพเป็น 1600px (เร็ว) / 1920px (คมชัด) + เชดเดอร์ FidelityFX-style CAS Sharpening และเปลี่ยนเป็นโหมด Warp-or-Snap เลิกเบลนด์ซ้อน 50/50 ตอนหันกล้อง!\n• แก้ปัญหาหันจอยาก/หน่วงตอนเกมแลคหนัก (<15 FPS เช่นแมพ 5,000 Parts): เพิ่ม Low-FPS Anti-Lag Guard พัก Overlay อัตโนมัติไม่แย่ง GPU Mali-G57 และไม่เพิ่มดีเลย์การหันกล้อง แล้วกลับมาแทรกเฟรมอัตโนมัติทันทีที่เกมวิ่ง 15–65 FPS\n• ป้องกันการเผลอเลือก 'ทั้งหน้าจอ' (ต้นเหตุภาพซ้อนเบลอวนลูปและหันหนืด): เพิ่มป๊อปอัปแนะนำชัดเจนก่อนเริ่ม + ตัวตรวจจับหยุดอัตโนมัติถ้าจับเจอภาพแอปตัวเอง"
+  "version": "3.3.0",
+  "versionCode": 330,
+  "apkUrl": "https://raw.githubusercontent.com/NEXUSTE1/NexusBoost/main/releases/NexusBoost-v3.3.0-release.apk",
+  "sha256": "6a835378fd6fc3aa2b5086172425517896cf0353ed4aba613397a3c665ecf088",
+  "sizeBytes": 752605,
+  "releasePageUrl": "https://github.com/NEXUSTE1/NexusBoost/releases/tag/v3.3.0",
+  "releaseNotes": "• ใหม่! โหมดแรงสุดไร้ดีเลย์ (Zero-Lag Native Boost) แนะนำสำหรับ Roblox & Minecraft: ภาพคมแท้ 100%, ไร้ดีเลย์หันจอ, 0% Overlay แย่ง GPU Mali-G57 + ล็อกจอ 90/120Hz + PowerHAL Fixed-Perf + Game Mode Performance ในปุ่มเดียว\n• แก้ต้นตอแลค 5 FPS & หันจอสั่นใน FrameGen v3.3: ลดโหลด GPU ลง 10× (เหลือ 1-Fetch/3-Fetch + HWC Hardware Upscale + ข้ามการวาดซ้ำ), ย้ายการอ่านเซนเซอร์ออกจาก GL Thread, ใช้ Time-Based Monotonic Pacer คุมจังหวะเรียบไม่สั่น และ True 0% GPU Bypass พร้อม Hysteresis\n• กำจัดอาการสะดุดทุก 15 วินาทีขณะเล่นเกม: ยกเลิกการรัน cmd game reset และ force-stop ซ้ำระหว่างอยู่ในเกม + ปรับลดการเช็ก Shizuku เป็น 3.5 วินาที\n• แก้ป้าย HUD ขัดแย้ง (5 FPS แต่ขึ้น ลื่นแล้ว) ให้แสดงสถานะตรงจริง + อัปเกรด UI Glassmorphic โทนมืดขอบเรืองแสงใหม่ทั้งแอป!"
 }

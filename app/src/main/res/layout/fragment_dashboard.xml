@@ -63,7 +63,7 @@
                 android:layout_marginTop="8dp"
                 android:background="@drawable/bg_code_box"
                 android:padding="10dp"
-                android:text="พร้อมเฝ้าคุม RAM, Thermal และเร่งเกมต่อเนื่องอัตโนมัติด้วย Nexus NX2"
+                android:text="พร้อมเฝ้าคุม RAM, Thermal และเร่งเกมไร้ดีเลย์อัตโนมัติด้วย Nexus v3.3 (NX3)"
                 android:textColor="@color/nexus_cyan"
                 android:textSize="11sp" />
 
@@ -78,7 +78,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="ล็อก Overclock เกมต่อเนื่อง (ทำงานใน Roblox ได้โดยไม่ต้องใช้ Usage Access)"
+                    android:text="ล็อก Zero-Lag Game OC ต่อเนื่อง (รองรับ Roblox &amp; Minecraft อัตโนมัติ)"
                     android:textColor="@color/nexus_emerald"
                     android:textSize="12sp"
                     android:textStyle="bold" />
@@ -157,7 +157,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="14dp"
-            android:background="@drawable/bg_card"
+            android:background="@drawable/bg_card_hero"
             android:gravity="center_horizontal"
             android:orientation="vertical"
             android:padding="18dp">
@@ -173,7 +173,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="-6dp"
                 android:gravity="center"
-                android:text="วิเคราะห์แบบเรียลไทม์ด้วย Nexus v2.6.1 (Zero-Lag NX2 + Shizuku Direct)"
+                android:text="วิเคราะห์แบบเรียลไทม์ด้วย Nexus v3.3 (NX3 Zero-Lag + Shizuku Direct)"
                 android:textColor="@color/nexus_text_secondary"
                 android:textSize="12sp" />
 

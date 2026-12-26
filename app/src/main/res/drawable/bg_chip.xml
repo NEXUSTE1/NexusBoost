@@ -2,15 +2,18 @@
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_selected="true">
         <shape android:shape="rectangle">
-            <solid android:color="#2600E5A0" />
+            <gradient
+                android:angle="0"
+                android:startColor="#3000F0A8"
+                android:endColor="#2822D3EE" />
             <stroke android:width="1.5dp" android:color="@color/nexus_emerald" />
             <corners android:radius="999dp" />
         </shape>
     </item>
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="@color/nexus_surface_elevated" />
-            <stroke android:width="1dp" android:color="@color/nexus_border" />
+            <solid android:color="#131E35" />
+            <stroke android:width="1dp" android:color="#273A60" />
             <corners android:radius="999dp" />
         </shape>
     </item>

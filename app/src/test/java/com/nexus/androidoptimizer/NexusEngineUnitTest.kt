@@ -330,25 +330,73 @@ class NexusEngineUnitTest {
 
     @Test
     fun maliBandwidthScalingPreservesEvenAspectRatio() {
-        val (w1, h1) = com.nexus.androidoptimizer.framegen.NexusFrameGenRenderer.scaleForMaliBandwidth(2560, 1600, fastMode = true)
-        assertEquals(1600, w1)
-        assertEquals(1000, h1)
-        assertEquals(0, w1 % 2)
-        assertEquals(0, h1 % 2)
+        val (wFast, hFast) = com.nexus.androidoptimizer.framegen.NexusFrameGenRenderer.scaleForMaliBandwidth(2560, 1600, fastMode = true)
+        assertEquals(1440, wFast)
+        assertEquals(900, hFast)
+        assertEquals(0, wFast % 2)
+        assertEquals(0, hFast % 2)
 
         val (wSharp, hSharp) = com.nexus.androidoptimizer.framegen.NexusFrameGenRenderer.scaleForMaliBandwidth(2560, 1600, fastMode = false)
         assertEquals(1920, wSharp)
         assertEquals(1200, hSharp)
+        assertEquals(0, wSharp % 2)
+        assertEquals(0, hSharp % 2)
 
-        val (w2, h2) = com.nexus.androidoptimizer.framegen.NexusFrameGenRenderer.scaleForMaliBandwidth(1080, 2400, fastMode = true)
-        assertEquals(1600, h2)
-        assertTrue(w2 in 718..722)
-        assertEquals(0, w2 % 2)
+        val (wPort, hPort) = com.nexus.androidoptimizer.framegen.NexusFrameGenRenderer.scaleForMaliBandwidth(1080, 2400, fastMode = true)
+        assertEquals(1440, hPort)
+        assertTrue(wPort in 646..650)
+        assertEquals(0, wPort % 2)
 
         // True P95 must NOT trigger false "ตกหนัก" on 1 single stale spike out of 40 smooth frames!
         val frames = LongArray(40) { if (it == 0) 65_000L else 18_500L }
         val p95 = com.nexus.androidoptimizer.framegen.NexusFrameGenRenderer.computeTrueP95Us(frames, 16_667L)
         assertEquals(18_500L, p95)
-        assertTrue(AppUpdater.compareVersions("3.2.0", "3.1.1") > 0)
+        assertTrue(AppUpdater.compareVersions("3.3.0", "3.2.0") > 0)
+    }
+
+    @Test
+    fun timeBasedMonotonicPacerPreventsShakeAndRedundantDraws() {
+        // 25 FPS game (40ms interval) on 90Hz display (11.1ms vsyncs) with 2x FrameGen:
+        // Must evenly space midpoint (0..20ms) and real frame (20..40ms), and skip redundant hold draws!
+        val intervalNs = 40_000_000L
+        val t0 = com.nexus.androidoptimizer.framegen.NexusFrameGenRenderer.computePacedSlot(
+            elapsedNs = 0L, emaIntervalNs = intervalNs, activeSlots = 2, lastPresentedSlot = 0
+        )
+        assertEquals(1, t0.slot)
+        assertEquals(0.5f, t0.alpha, 0.01f)
+        assertFalse(t0.isCleanReal)
+        assertTrue(t0.shouldDraw)
+
+        // Vsync +11.1ms: still inside first 20ms half -> holds slot 1 with shouldDraw=false (0ms GPU!)
+        val t11 = com.nexus.androidoptimizer.framegen.NexusFrameGenRenderer.computePacedSlot(
+            elapsedNs = 11_100_000L, emaIntervalNs = intervalNs, activeSlots = 2, lastPresentedSlot = t0.slot
+        )
+        assertEquals(1, t11.slot)
+        assertFalse(t11.shouldDraw)
+
+        // Vsync +22.2ms: enters second 20ms half -> draws clean real frame slot 2!
+        val t22 = com.nexus.androidoptimizer.framegen.NexusFrameGenRenderer.computePacedSlot(
+            elapsedNs = 22_200_000L, emaIntervalNs = intervalNs, activeSlots = 2, lastPresentedSlot = t11.slot
+        )
+        assertEquals(2, t22.slot)
+        assertEquals(1.0f, t22.alpha, 0.01f)
+        assertTrue(t22.isCleanReal)
+        assertTrue(t22.shouldDraw)
+
+        // Vsync +33.3ms (or lag spike +65ms): cleanly holds slot 2 with shouldDraw=false (never jumps back!)
+        val t33 = com.nexus.androidoptimizer.framegen.NexusFrameGenRenderer.computePacedSlot(
+            elapsedNs = 33_300_000L, emaIntervalNs = intervalNs, activeSlots = 2, lastPresentedSlot = t22.slot
+        )
+        assertEquals(2, t33.slot)
+        assertFalse(t33.shouldDraw)
+
+        // 30 FPS game (33.3ms) on 90Hz with 3x FrameGen -> clean 11.1ms / 11.1ms / 11.1ms progression!
+        val iv30 = 33_333_333L
+        val s1 = com.nexus.androidoptimizer.framegen.NexusFrameGenRenderer.computePacedSlot(0L, iv30, 3, 0)
+        val s2 = com.nexus.androidoptimizer.framegen.NexusFrameGenRenderer.computePacedSlot(11_111_000L, iv30, 3, s1.slot)
+        val s3 = com.nexus.androidoptimizer.framegen.NexusFrameGenRenderer.computePacedSlot(22_222_000L, iv30, 3, s2.slot)
+        assertEquals(1, s1.slot); assertTrue(s1.shouldDraw)
+        assertEquals(2, s2.slot); assertTrue(s2.shouldDraw)
+        assertEquals(3, s3.slot); assertTrue(s3.shouldDraw); assertTrue(s3.isCleanReal)
     }
 }

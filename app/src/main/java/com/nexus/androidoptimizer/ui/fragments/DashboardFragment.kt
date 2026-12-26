@@ -275,7 +275,7 @@ class DashboardFragment : Fragment() {
             tips.add("• ⚠ เปิดโหมดประหยัดแบตเตอรี่อยู่! แนะนำกดปุ่มสีส้มด้านบนเพื่อปิดทันที จะช่วยลดอาการเกมแลคได้ชัดเจน")
         }
         if (!state.shizukuStatus.isReady && state.privilegeStatus?.hasRootAccess != true) {
-            tips.add("• แนะนำเชื่อมต่อ Shizuku (ฟรี ไม่ต้อง Root ไม่ต้องใช้คอม) ในแท็บ 'เร่งเกม' เพื่อปลดล็อก PowerHAL Fixed-Perf + GPU Downscale 0.70x และวัด FPS เกมจริง")
+            tips.add("• แนะนำเชื่อมต่อ Shizuku (ฟรี ไม่ต้อง Root) ในแท็บ 'เร่งเกม' เพื่อปลดล็อก Zero-Lag Native Boost (90Hz + PowerHAL + Game Mode Performance) และวัด FPS เกมจริง")
         }
         if (!state.autoBoostEnabled) {
             tips.add("• เปิดสวิตช์ 'ทำงานอัตโนมัติ' ด้านบน เพื่อให้ระบบคอยคุม RAM และเปิด Game OC อัตโนมัติเมื่อเข้าเกม")

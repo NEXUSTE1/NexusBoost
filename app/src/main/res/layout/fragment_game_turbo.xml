@@ -10,30 +10,49 @@
         android:layout_height="wrap_content"
         android:orientation="vertical">
 
-        <!-- NEXUS v3.2 REAL-TIME OPTICAL-FLOW FRAMEGEN + FPS DROP DETECTOR CARD -->
+        <!-- CARD 1 (HERO): ZERO-LAG NATIVE BOOST (RECOMMENDED #1 FOR ROBLOX & MINECRAFT!) -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="14dp"
-            android:background="@drawable/bg_card"
+            android:background="@drawable/bg_card_hero"
             android:orientation="vertical"
             android:padding="16dp">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="⚡ Nexus Real-Time Frame Gen (NX3-FG) &amp; จับ FPS ตก"
-                android:textColor="@color/nexus_cyan"
-                android:textSize="15sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tvFrameGenStatus"
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="● ปิด FrameGen อยู่ • พร้อมแทรกเฟรม 2×/3× ด้วย Mali GLES 3.0 Optical Flow"
-                android:textColor="@color/nexus_emerald"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="🚀 โหมดแรงสุดไร้ดีเลย์ (Zero-Lag Native)"
+                    android:textColor="@color/nexus_emerald"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_pill_emerald"
+                    android:paddingHorizontal="9dp"
+                    android:paddingVertical="3dp"
+                    android:text="แนะนำ"
+                    android:textColor="@color/nexus_emerald"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvZeroLagStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="5dp"
+                android:text="● ภาพคมแท้ 100% • ไร้ดีเลย์หันจอ • 0% Overlay แย่ง GPU Mali"
+                android:textColor="@color/nexus_text_primary"
                 android:textSize="12sp"
                 android:textStyle="bold" />
 
@@ -42,89 +61,17 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:lineSpacingExtra="2dp"
-                android:text="สร้างเฟรมแทรกเรียลไทม์ด้วย OpenGL ES 3.0 FP16 Optical Flow (ไม่ต้อง Root / ไม่ต้องใช้ DLL) พร้อมจับอาการ FPS ตกและกู้เฟรมอัตโนมัติ\n*สำคัญ: ตอนกดเริ่ม ให้เลือก 'แอปเดียว (A single app)' → เลือกเกม (เช่น Roblox) เพื่อไม่ให้ภาพซ้อนทับกัน (หมายเหตุ: FrameGen แบบจับภาพมีดีเลย์ภาพเพิ่ม ~30–60ms ตามข้อจำกัด Android Non-Root)"
+                android:text="ออกแบบมาสำหรับ Roblox &amp; Minecraft โดยเฉพาะ: ล็อกจอสูงสุด 90/120Hz + PowerHAL Fixed-Perf + Android Game Mode Performance + เคลียร์ RAM ทีเดียวจบ โดยไม่ซ้อนภาพทับ (ภาพไม่เบลอ หันจอไม่สั่น ไม่กิน GPU!)"
                 android:textColor="@color/nexus_text_secondary"
                 android:textSize="11sp" />
 
-            <!-- Multiplier & Flow Speed Chips -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/chipFg2x"
-                    android:layout_width="0dp"
-                    android:layout_height="34dp"
-                    android:layout_marginEnd="4dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_chip"
-                    android:gravity="center"
-                    android:text="2× แนะนำ (60/90)"
-                    android:textColor="@color/nexus_text_primary"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/chipFg3x"
-                    android:layout_width="0dp"
-                    android:layout_height="34dp"
-                    android:layout_marginHorizontal="3dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_chip"
-                    android:gravity="center"
-                    android:text="3× สูงสุด (90/120)"
-                    android:textColor="@color/nexus_text_primary"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/chipFlowFast"
-                    android:layout_width="0dp"
-                    android:layout_height="34dp"
-                    android:layout_marginHorizontal="3dp"
-                    android:layout_weight="0.9"
-                    android:background="@drawable/bg_chip"
-                    android:gravity="center"
-                    android:text="Mali เร็วสุด"
-                    android:textColor="@color/nexus_text_primary"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/chipFlowBalanced"
-                    android:layout_width="0dp"
-                    android:layout_height="34dp"
-                    android:layout_marginStart="4dp"
-                    android:layout_weight="0.85"
-                    android:background="@drawable/bg_chip"
-                    android:gravity="center"
-                    android:text="คมชัด"
-                    android:textColor="@color/nexus_text_primary"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <TextView
-                android:id="@+id/tvFrameGenMetrics"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:background="@drawable/bg_code_box"
-                android:fontFamily="monospace"
-                android:padding="10dp"
-                android:text="Real FPS: -- | Gen FPS: -- | FPS Drops: 0\nOverlay Mode: Safe Touch Passthrough (Auto 78%)"
-                android:textColor="@color/nexus_cyan"
-                android:textSize="11sp" />
-
             <Button
-                android:id="@+id/btnToggleFrameGen"
+                android:id="@+id/btnZeroLagBoost"
                 android:layout_width="match_parent"
-                android:layout_height="46dp"
-                android:layout_marginTop="10dp"
+                android:layout_height="48dp"
+                android:layout_marginTop="12dp"
                 android:background="@drawable/bg_btn_emerald"
-                android:text="⚡ เปิด Frame Gen เรียลไทม์ + จับ FPS ตก"
+                android:text="🚀 เร่ง Roblox &amp; Minecraft ไร้ดีเลย์ + แถบวัด FPS"
                 android:textAllCaps="false"
                 android:textColor="@color/nexus_on_emerald"
                 android:textSize="13sp"
@@ -143,20 +90,185 @@
                     android:layout_marginEnd="4dp"
                     android:layout_weight="1.15"
                     android:background="@drawable/bg_btn_outline"
-                    android:text="📊 แถบลอยวัด FPS &amp; เฟรมตก"
+                    android:text="📊 แถบลอยวัด FPS"
                     android:textAllCaps="false"
                     android:textColor="@color/nexus_cyan"
                     android:textSize="11sp"
                     android:textStyle="bold" />
 
                 <Button
-                    android:id="@+id/btnEnableFullOpacityA11y"
+                    android:id="@+id/btnUnlockMaxHz"
                     android:layout_width="0dp"
                     android:layout_height="38dp"
                     android:layout_marginStart="4dp"
                     android:layout_weight="1"
-                    android:background="@drawable/bg_btn_outline"
-                    android:text="🔓 โหมดทึบ 100% (เสริม)"
+                    android:background="@drawable/bg_btn_amber"
+                    android:text="⚡ ล็อกจอ 90Hz"
+                    android:textAllCaps="false"
+                    android:textColor="@color/nexus_amber"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <Button
+                android:id="@+id/btnFixZoomedScreen"
+                android:layout_width="match_parent"
+                android:layout_height="36dp"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_btn_outline"
+                android:text="🔧 คืนขนาดจอเกมเต็ม 100% (แก้จอเล็ก / จอซูมออก Roblox &amp; Minecraft)"
+                android:textAllCaps="false"
+                android:textColor="@color/nexus_coral"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvShizukuFeedback"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_code_box"
+                android:padding="10dp"
+                android:textColor="@color/nexus_cyan"
+                android:textSize="11sp"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <!-- CARD 2: NEXUS FRAMEGEN v3.3 ULTRA-LIGHT OPTICAL FLOW (10x LOWER MALI GPU + ZERO-SHAKE TIME PACER) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="14dp"
+            android:background="@drawable/bg_card_framegen"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="⚡ Nexus Frame Gen v3.3 (Ultra-Light • เสริม)"
+                android:textColor="@color/nexus_cyan"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvFrameGenStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="● ปิด FrameGen อยู่ • แนะนำใช้เมื่อเกมวิ่งนิ่ง 22–45 FPS"
+                android:textColor="@color/nexus_emerald"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:lineSpacingExtra="2dp"
+                android:text="อัปเกรด v3.3 เบา GPU ลง 10× (เหลือ ~5–8% ของ Mali-G57) + Time-Pacer คุมจังหวะเรียบไม่สั่น + Auto-Bypass 0% GPU ทันทีถ้าเกมต่ำกว่า 18 FPS\n*สำคัญ: เปิด 'โหมดทึบ 100%' ก่อน และเลือก 'แอปเดียว (A single app)' เพื่อไม่ให้ภาพซ้อนเบลอ 22%"
+                android:textColor="@color/nexus_text_secondary"
+                android:textSize="11sp" />
+
+            <!-- Multiplier & Resolution Chips -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/chipFg2x"
+                    android:layout_width="0dp"
+                    android:layout_height="34dp"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_chip"
+                    android:gravity="center"
+                    android:text="2× แนะนำ"
+                    android:textColor="@color/nexus_text_primary"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/chipFg3x"
+                    android:layout_width="0dp"
+                    android:layout_height="34dp"
+                    android:layout_marginHorizontal="3dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_chip"
+                    android:gravity="center"
+                    android:text="3× (90Hz)"
+                    android:textColor="@color/nexus_text_primary"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/chipFlowBalanced"
+                    android:layout_width="0dp"
+                    android:layout_height="34dp"
+                    android:layout_marginHorizontal="3dp"
+                    android:layout_weight="1.05"
+                    android:background="@drawable/bg_chip"
+                    android:gravity="center"
+                    android:text="คมชัด 1920p"
+                    android:textColor="@color/nexus_text_primary"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/chipFlowFast"
+                    android:layout_width="0dp"
+                    android:layout_height="34dp"
+                    android:layout_marginStart="4dp"
+                    android:layout_weight="0.95"
+                    android:background="@drawable/bg_chip"
+                    android:gravity="center"
+                    android:text="Mali เบาสุด"
+                    android:textColor="@color/nexus_text_primary"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvFrameGenMetrics"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_code_box"
+                android:fontFamily="monospace"
+                android:padding="10dp"
+                android:text="Real FPS: -- | Gen FPS: -- | FPS Drops: 0\nMali Pipeline: 1-Fetch Clean / 3-Fetch Synth (0% Bypass)"
+                android:textColor="@color/nexus_cyan"
+                android:textSize="11sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnToggleFrameGen"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_marginEnd="5dp"
+                    android:layout_weight="1.35"
+                    android:background="@drawable/bg_btn_cyan"
+                    android:text="⚡ เปิด FrameGen v3.3"
+                    android:textAllCaps="false"
+                    android:textColor="@color/nexus_text_primary"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btnEnableFullOpacityA11y"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_marginStart="5dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_btn_amber"
+                    android:text="🔓 ทึบ 100% (ลดเบลอ)"
                     android:textAllCaps="false"
                     android:textColor="@color/nexus_amber"
                     android:textSize="11sp"
@@ -164,7 +276,7 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- SHIZUKU 1-TAP NON-ROOT REAL GAME OC CARD -->
+        <!-- CARD 3: SHIZUKU DIRECT SHELL CONNECTION -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -176,7 +288,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="ปลดล็อกเร่งเกมจริง 1 แตะด้วย Shizuku (ไม่ต้อง Root / ไม่ต้องใช้คอม)"
+                android:text="🔌 Shizuku Direct Shell (Android 14–16 Non-Root)"
                 android:textColor="@color/nexus_emerald"
                 android:textSize="14sp"
                 android:textStyle="bold" />
@@ -196,7 +308,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:lineSpacingExtra="2dp"
-                android:text="เมื่อเชื่อม Shizuku แล้ว Nexus Boost จะสั่ง Android 16 เปิด PowerHAL Fixed-Performance, Game Mode, ลดความละเอียด GPU 0.70x (-51% โหลดการ์ดจอ), คอมไพล์เกม ART Speed และวัด FPS เกมจริงจาก SurfaceFlinger ได้ทันที!"
+                android:text="เชื่อม Shizuku เพื่อปลดล็อก 90/120Hz, PowerHAL Fixed-Performance, Game Mode Performance, คอมไพล์เกม ART Speed (-m speed) และวัด FPS เกมจริงจาก SurfaceFlinger โดยไม่ต้อง Root!"
                 android:textColor="@color/nexus_text_secondary"
                 android:textSize="11sp" />
 
@@ -209,7 +321,7 @@
                 <Button
                     android:id="@+id/btnConnectShizuku"
                     android:layout_width="0dp"
-                    android:layout_height="42dp"
+                    android:layout_height="40dp"
                     android:layout_marginEnd="6dp"
                     android:layout_weight="1.6"
                     android:background="@drawable/bg_btn_emerald"
@@ -222,7 +334,7 @@
                 <Button
                     android:id="@+id/btnRefreshShizuku"
                     android:layout_width="0dp"
-                    android:layout_height="42dp"
+                    android:layout_height="40dp"
                     android:layout_marginStart="6dp"
                     android:layout_weight="0.7"
                     android:background="@drawable/bg_btn_outline"
@@ -231,44 +343,46 @@
                     android:textColor="@color/nexus_cyan"
                     android:textSize="11sp" />
             </LinearLayout>
-
-            <Button
-                android:id="@+id/btnUnlockMaxHz"
-                android:layout_width="match_parent"
-                android:layout_height="40dp"
-                android:layout_marginTop="8dp"
-                android:background="@drawable/bg_btn_amber"
-                android:text="⚡ ปลดล็อกรีเฟรชเรทจอสูงสุด (90 / 120 Hz • ทะลุ 60 FPS)"
-                android:textAllCaps="false"
-                android:textColor="@color/nexus_amber"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-
-            <Button
-                android:id="@+id/btnFixZoomedScreen"
-                android:layout_width="match_parent"
-                android:layout_height="40dp"
-                android:layout_marginTop="6dp"
-                android:background="@drawable/bg_btn_outline"
-                android:text="🔧 แก้จอเกมซูมออก / จอเล็กมุมซ้ายบน (คืนขนาด 100% ทันที)"
-                android:textAllCaps="false"
-                android:textColor="@color/nexus_coral"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tvShizukuFeedback"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:background="@drawable/bg_code_box"
-                android:padding="10dp"
-                android:textColor="@color/nexus_cyan"
-                android:textSize="11sp"
-                android:visibility="gone" />
         </LinearLayout>
 
-        <!-- Nexus NX2 Game Overclock Governor Card -->
+        <!-- CARD 4: INSTALLED GAMES (ROBLOX & MINECRAFT PINNED FIRST!) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tvGamesHeader"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="🎮 เกมที่พบในเครื่อง (Roblox &amp; Minecraft)"
+                android:textColor="@color/nexus_text_primary"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btnRefreshGames"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:background="@drawable/bg_btn_outline"
+                android:paddingHorizontal="12dp"
+                android:text="รีเฟรช"
+                android:textAllCaps="false"
+                android:textColor="@color/nexus_cyan"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/gamesListContainer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="10dp"
+            android:orientation="vertical" />
+
+        <!-- CARD 5: NEXUS NX3 GAME OVERCLOCK & RENDER SCALE GOVERNOR -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -280,9 +394,9 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Nexus Game Overclock &amp; Zero-Lag Engine"
+                android:text="⚙️ Nexus NX3 Game Overclock Governor"
                 android:textColor="@color/nexus_emerald"
-                android:textSize="15sp"
+                android:textSize="14sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -290,11 +404,10 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:text="คำนวณด้วย Nexus NX2 (Zero-Overhead Gaming Mode)"
+                android:text="คำนวณด้วย Nexus v3.3 (Zero-Stutter Gaming Mode)"
                 android:textColor="@color/nexus_text_secondary"
                 android:textSize="12sp" />
 
-            <!-- 4-Tier OC Level Pills -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -362,12 +475,11 @@
                 android:textColor="@color/nexus_text_secondary"
                 android:textSize="12sp" />
 
-            <!-- Safe Screen Render Scale Selector -->
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:text="ขนาดจอเรนเดอร์เกม (แนะนำ 1.0x เต็มจอสำหรับ Roblox — 0.85x/0.75x ใช้ทดลองกับเกมอื่น)"
+                android:text="ความคมชัดจอเรนเดอร์ (แนะนำ 1.0x เต็มจอคมกริบสำหรับ Roblox &amp; Minecraft)"
                 android:textColor="@color/nexus_cyan"
                 android:textSize="11sp"
                 android:textStyle="bold" />
@@ -386,7 +498,7 @@
                     android:layout_weight="1.5"
                     android:background="@drawable/bg_chip"
                     android:gravity="center"
-                    android:text="1.0x เต็มจอ (แนะนำ)"
+                    android:text="1.0x คมสุด (แนะนำ)"
                     android:textColor="@color/nexus_text_primary"
                     android:textSize="11sp"
                     android:textStyle="bold" />
@@ -418,7 +530,6 @@
                     android:textStyle="bold" />
             </LinearLayout>
 
-            <!-- Live NX2 Target Telemetry Box -->
             <TextView
                 android:id="@+id/tvOcTargets"
                 android:layout_width="match_parent"
@@ -475,7 +586,7 @@
                 android:visibility="gone" />
         </LinearLayout>
 
-        <!-- Automatic Game Launch Detection (Usage Access + Restricted Settings Helper) Card -->
+        <!-- CARD 6: PRO TIPS FOR ROBLOX & MINECRAFT ON 2.5K / MALI-G57 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -487,9 +598,36 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="ตรวจจับเกมอัตโนมัติ &amp; วิธีปลดล็อก Android 13–16"
+                android:text="💡 ตั้งค่าในเกมให้ลื่นสุด + ภาพคมชัด (Roblox &amp; Minecraft)"
+                android:textColor="@color/nexus_amber"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:lineSpacingExtra="3dp"
+                android:text="• Minecraft: ตั้ง Render Distance 8–10 Chunks, ปิด Vibrant Visuals / Fancy Leaves / Beautiful Skies, และตั้ง Max Framerate = Unlimited → FPS แท้พุ่งจาก 15 เป็น 60–90 FPS คมกริบไม่แลค!\n• Roblox: ตั้ง Graphics Mode = Manual (ขีด 2–4) และ Maximum Frame Rate = 90/Max\n• แนะนำ: ใช้ปุ่ม '🚀 โหมดแรงสุดไร้ดีเลย์' ด้านบนสุดเป็นหลัก (0% โหลด GPU, ภาพคม 100%, หันจอลื่นทันที)"
+                android:textColor="@color/nexus_text_secondary"
+                android:textSize="11.5sp" />
+        </LinearLayout>
+
+        <!-- CARD 7: OPTIONAL USAGE ACCESS HELPER -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="14dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="14dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="ตรวจจับเกมอัตโนมัติ &amp; สิทธิ์เสริม Android 13–16"
                 android:textColor="@color/nexus_text_primary"
-                android:textSize="14sp"
+                android:textSize="13sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -499,12 +637,12 @@
                 android:layout_marginTop="4dp"
                 android:lineSpacingExtra="2dp"
                 android:textColor="@color/nexus_text_secondary"
-                android:textSize="12sp" />
+                android:textSize="11.5sp" />
 
             <Button
                 android:id="@+id/btnUnlockRestrictedSettings"
                 android:layout_width="match_parent"
-                android:layout_height="40dp"
+                android:layout_height="38dp"
                 android:layout_marginTop="8dp"
                 android:background="@drawable/bg_btn_outline"
                 android:text="1. เปิดหน้าข้อมูลแอป (แตะ ⋮ มุมขวาบน → อนุญาตการตั้งค่าที่จำกัด)"
@@ -515,77 +653,14 @@
             <Button
                 android:id="@+id/btnGrantUsageAccess"
                 android:layout_width="match_parent"
-                android:layout_height="40dp"
+                android:layout_height="38dp"
                 android:layout_marginTop="6dp"
                 android:background="@drawable/bg_btn_outline"
                 android:text="2. เปิดสิทธิ์ Usage Access (ตัวเลือกเสริม)"
                 android:textAllCaps="false"
                 android:textColor="@color/nexus_cyan"
-                android:textSize="12sp" />
+                android:textSize="11.5sp" />
         </LinearLayout>
-
-        <!-- Real Non-Root Game FPS Acceleration Guide -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="14dp"
-            android:background="@drawable/bg_card"
-            android:orientation="vertical"
-            android:padding="14dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="ทำไมเกมถึงยังแลคบนเครื่องไม่ Root และวิธีแก้จริง (25–45% ลื่นขึ้น)"
-                android:textColor="@color/nexus_amber"
-                android:textSize="13sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:lineSpacingExtra="3dp"
-                android:text="• เครื่อง Root: แอปปรับ CPU/GPU Governor, ยกพื้นความถี่, และเปิด PowerHAL Fixed-Performance ให้โดยตรงทันที\n• เครื่องไม่ Root: เคอร์เนล Android บล็อกการปรับความถี่ CPU โดยตรง แต่ Android 12–16 มีโหมดเร่งเกมจริงของระบบ (Fixed Performance + Game Mode + GPU Downscale 0.85x + ART Speed Compile) ซึ่งกดปุ่ม 'คัดลอกคำสั่ง OC เกมนี้' ด้านล่างแล้วรันผ่าน Wireless Debugging / LADB หรือ PC ครั้งเดียว เกมจะลื่นขึ้นชัดเจนและลดกระตุกจริงครับ"
-                android:textColor="@color/nexus_text_secondary"
-                android:textSize="12sp" />
-        </LinearLayout>
-
-        <!-- Installed Games List -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="8dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/tvGamesHeader"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="เกมที่พบในเครื่อง (Game Turbo Launcher)"
-                android:textColor="@color/nexus_text_primary"
-                android:textSize="14sp"
-                android:textStyle="bold" />
-
-            <Button
-                android:id="@+id/btnRefreshGames"
-                android:layout_width="wrap_content"
-                android:layout_height="34dp"
-                android:background="@drawable/bg_btn_outline"
-                android:paddingHorizontal="12dp"
-                android:text="รีเฟรช"
-                android:textAllCaps="false"
-                android:textColor="@color/nexus_cyan"
-                android:textSize="11sp" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/gamesListContainer"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical" />
 
     </LinearLayout>
 </ScrollView>

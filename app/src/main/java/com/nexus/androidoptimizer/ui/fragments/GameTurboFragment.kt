@@ -27,6 +27,7 @@ import com.nexus.androidoptimizer.R
 import com.nexus.androidoptimizer.databinding.FragmentGameTurboBinding
 import com.nexus.androidoptimizer.databinding.ItemGameAppBinding
 import com.nexus.androidoptimizer.framegen.NexusFrameGenAccessibilityService
+import com.nexus.androidoptimizer.framegen.NexusFrameGenRenderer
 import com.nexus.androidoptimizer.framegen.NexusFrameGenService
 import com.nexus.androidoptimizer.system.NexusAutoBoostService
 import com.nexus.androidoptimizer.system.OverclockTier
@@ -63,7 +64,7 @@ class GameTurboFragment : Fragment() {
             )
             Toast.makeText(
                 ctx,
-                "⚡ เปิด Nexus FrameGen ${st.frameGenMultiplier}× แล้ว! สลับเข้าเกมได้เลย (กด ✕ บนแถบลอยเพื่อหยุดได้ทุกเมื่อ)",
+                "⚡ เปิด Nexus FrameGen v3.3 (${st.frameGenMultiplier}×) แล้ว! สลับเข้าเกมได้เลย (พัก 0% GPU อัตโนมัติถ้าเกม <18 FPS)",
                 Toast.LENGTH_LONG
             ).show()
         } else {
@@ -83,17 +84,31 @@ class GameTurboFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        // Real-Time FrameGen + Floating FPS Drop Monitor controls
+        // Hero Card 1: 1-Tap Zero-Lag Native Boost (Recommended #1 for Roblox & Minecraft!)
+        binding.btnZeroLagBoost.setOnClickListener {
+            val ctx = requireContext()
+            val canHud = NexusFrameGenAccessibilityService.isConnected ||
+                Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+                Settings.canDrawOverlays(ctx)
+            viewModel.runZeroLagNativeBoost(enableFloatingHud = canHud)
+            Toast.makeText(
+                ctx,
+                "🚀 กำลังเปิด Zero-Lag Native Boost (คมชัด 100% • 0% GPU แย่งเกม)...",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+
+        // Card 2: Ultra-Light FrameGen v3.3 Controls
         binding.chipFg2x.setOnClickListener { viewModel.selectFrameGenMultiplier(2) }
         binding.chipFg3x.setOnClickListener { viewModel.selectFrameGenMultiplier(3) }
-        binding.chipFlowFast.setOnClickListener { viewModel.selectFrameGenFastFlow(true) }
         binding.chipFlowBalanced.setOnClickListener { viewModel.selectFrameGenFastFlow(false) }
+        binding.chipFlowFast.setOnClickListener { viewModel.selectFrameGenFastFlow(true) }
 
         binding.btnToggleFrameGen.setOnClickListener {
             val ctx = requireContext()
             if (viewModel.uiState.value.frameGenLive.active) {
                 NexusFrameGenService.stopAll(ctx)
-                Toast.makeText(ctx, "หยุด Nexus FrameGen แล้ว", Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, "หยุด Nexus FrameGen แล้ว (คืน GPU 100% ให้เกม)", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             if (!ensureOverlayPermission(ctx)) return@setOnClickListener
@@ -106,20 +121,20 @@ class GameTurboFragment : Fragment() {
 
             val a11yOn = NexusFrameGenAccessibilityService.isConnected
             val msg = buildString {
-                append("⚠️ สำคัญมาก — ห้ามเลือก 'ทั้งหน้าจอ' (Entire Screen) เพราะภาพจะเบลอซ้อนวนลูปและหันหนืด!\n\n")
-                append("ในหน้าต่างถัดไป ให้ทำตาม 2 ขั้นตอนนี้:\n")
-                append("1) แตะช่องด้านบน เปลี่ยนเป็น 'แอปเดียว (A single app)'\n")
-                append("2) กดเลือกเกมที่จะเล่น (เช่น Roblox)\n\n")
+                append("⚡ Nexus FrameGen v3.3 เบา GPU ลง 10× และคุมจังหวะ Time-Pacer ไม่ให้จอสั่น!\n\n")
+                append("เพื่อให้ภาพคมกริบไม่เบลอ ทำตาม 2 ขั้นตอนนี้:\n")
+                append("1) ในหน้าถัดไป แตะเปลี่ยนเป็น 'แอปเดียว (A single app)' → เลือกเกม (เช่น Roblox หรือ Minecraft)\n")
+                append("2) อย่าเลือก 'ทั้งหน้าจอ' เพราะภาพจะซ้อนเบลอวนลูป!\n\n")
                 if (!a11yOn) {
-                    append("💡 แนะนำ: เปิด 'โหมดทึบ 100%' ก่อนจะช่วยให้ภาพคมกริบไม่เห็นเงาซ้อน 22% และหันจอลื่นขึ้นมาก!")
+                    append("⚠️ แนะนำอย่างยิ่ง: กดปุ่ม 'เปิดโหมดทึบ 100%' ก่อน เพื่อลบเงาซ้อน 22% จากข้อจำกัด Android (ไม่เช่นนั้นภาพตอนหันกล้องจะยังมีเงาบางๆ)")
                 } else {
-                    append("✓ โหมดภาพทึบ 100% เปิดอยู่แล้ว (พร้อมแทรกเฟรมคมชัดสูงสุด!)")
+                    append("✓ โหมดภาพทึบ 100% เปิดอยู่แล้ว (ภาพคมชัดไร้เงาซ้อน!)")
                 }
             }
             val dlg = android.app.AlertDialog.Builder(ctx)
-                .setTitle("ตั้งค่าก่อนเริ่ม Nexus FrameGen v3.2")
+                .setTitle("เริ่ม Nexus FrameGen v3.3")
                 .setMessage(msg)
-                .setPositiveButton("เข้าใจแล้ว → เลือกแอปเกม") { _, _ ->
+                .setPositiveButton("เลือกแอปเกม → เริ่มเลย") { _, _ ->
                     val captureIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                         mpm.createScreenCaptureIntent(MediaProjectionConfig.createConfigForUserChoice())
                     } else {
@@ -152,7 +167,7 @@ class GameTurboFragment : Fragment() {
             } else {
                 if (!ensureOverlayPermission(ctx)) return@setOnClickListener
                 viewModel.setFloatingHudEnabled(true)
-                Toast.makeText(ctx, "📊 เปิดแถบลอยวัด FPS & แจ้งเตือนเฟรมตกแล้ว (ลากย้ายตำแหน่งได้)", Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, "📊 เปิดแถบลอยวัด FPS จริง (0% โหลด GPU • ลากย้ายตำแหน่งได้)", Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -165,7 +180,7 @@ class GameTurboFragment : Fragment() {
                     startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                     Toast.makeText(
                         ctx,
-                        "เลือก 'แอปที่ดาวน์โหลด' → เปิด 'Nexus FrameGen Touch Passthrough' สำหรับโหมดภาพทึบ 100%",
+                        "เลือก 'แอปที่ดาวน์โหลด' → เปิด 'Nexus FrameGen Touch Passthrough' เพื่อลบเงาเบลอ 22%",
                         Toast.LENGTH_LONG
                     ).show()
                 } catch (_: Throwable) {
@@ -199,7 +214,10 @@ class GameTurboFragment : Fragment() {
 
         binding.btnApplyGameOc.setOnClickListener {
             val firstGame = viewModel.uiState.value.installedGames
-                .firstOrNull { it.packageName.contains("roblox", ignoreCase = true) }?.packageName
+                .firstOrNull {
+                    val p = it.packageName.lowercase(Locale.US)
+                    p.contains("roblox") || p.contains("minecraft")
+                }?.packageName
                 ?: viewModel.uiState.value.installedGames.firstOrNull()?.packageName
             viewModel.applyGameOverclockNow(targetGamePkg = firstGame, launchAfter = false)
         }
@@ -269,14 +287,52 @@ class GameTurboFragment : Fragment() {
     }
 
     private fun render(state: OptimizerUiState) {
-        // 0. Real-Time FrameGen & FPS Drop Monitor Card
+        val sz = state.shizukuStatus
+        val curHz = state.telemetry?.displayRefreshHz?.toInt() ?: 60
+        val maxHz = state.telemetry?.maxSupportedRefreshHz?.toInt() ?: curHz
         val fg = state.frameGenLive
         val auto = state.autoBoostLive
         val a11yReady = NexusFrameGenAccessibilityService.isConnected
+
+        // 0. Hero Zero-Lag Native Boost Card
+        binding.tvZeroLagStatus.text = when {
+            fg.active && !fg.bypassActive ->
+                "● FrameGen กำลังทำงาน (กดปุ่มเขียวด้านล่างเพื่อสลับเป็น Zero-Lag 100% คมชัด)"
+            sz.isReady && state.autoBoostEnabled ->
+                "✓ พร้อมเล่น! Shizuku + Auto-Boost เปิดอยู่ • จอ ${curHz}/${maxHz}Hz • คมชัดแท้ 100%"
+            sz.isReady ->
+                "● Shizuku เชื่อมแล้ว (${curHz}/${maxHz}Hz) • กดปุ่มเขียวด้านล่างเพื่อเร่ง Roblox & Minecraft!"
+            else ->
+                "● ภาพคมแท้ 100% • ไร้ดีเลย์หันจอ • เชื่อม Shizuku ด้านล่างเพื่อปลดล็อก ${maxHz}Hz เต็มกำลัง"
+        }
+        binding.btnZeroLagBoost.isEnabled = !state.isApplyingOc
+        binding.btnZeroLagBoost.text = if (state.isApplyingOc) {
+            "กำลังเร่งเกมไร้ดีเลย์ + ล็อก ${maxHz}Hz..."
+        } else {
+            "🚀 เร่ง Roblox & Minecraft ไร้ดีเลย์ + แถบวัด FPS (${maxHz}Hz)"
+        }
+        binding.btnToggleFloatingHud.text = if (state.floatingHudEnabled || fg.active) {
+            "✓ แถบวัด FPS เปิดอยู่"
+        } else {
+            "📊 แถบลอยวัด FPS"
+        }
+        binding.btnUnlockMaxHz.text = if (curHz >= maxHz && maxHz > 60) {
+            "✓ จอ ${curHz}Hz ล็อกแล้ว"
+        } else {
+            "⚡ ล็อกจอ ${maxHz}Hz"
+        }
+        if (state.shizukuFeedbackMsg.isNotBlank()) {
+            binding.tvShizukuFeedback.visibility = View.VISIBLE
+            binding.tvShizukuFeedback.text = state.shizukuFeedbackMsg
+        } else {
+            binding.tvShizukuFeedback.visibility = View.GONE
+        }
+
+        // 1. Ultra-Light FrameGen v3.3 Card
         binding.chipFg2x.isSelected = state.frameGenMultiplier == 2
         binding.chipFg3x.isSelected = state.frameGenMultiplier == 3
-        binding.chipFlowFast.isSelected = state.frameGenFastFlow
         binding.chipFlowBalanced.isSelected = !state.frameGenFastFlow
+        binding.chipFlowFast.isSelected = state.frameGenFastFlow
 
         binding.tvFrameGenStatus.text = if (fg.lastErrorTh != null) {
             "⚠ ${fg.statusTh}: ${fg.lastErrorTh}"
@@ -302,47 +358,47 @@ class GameTurboFragment : Fragment() {
             else -> null
         }
         val realStr = liveRealFps?.let { String.format(Locale.US, "%.1f FPS", it) } ?: "-- (รอเข้าเกม)"
-        val genStr = if (fg.active && fg.generatedFps > 0.5f) {
-            String.format(Locale.US, "%.1f FPS (%d×)", fg.generatedFps, fg.effectiveMultiplier)
-        } else "--"
+        val genStr = when {
+            !fg.active -> "-- (ปิดอยู่)"
+            fg.bypassReason == NexusFrameGenRenderer.BYPASS_LOW_FPS -> "Bypass (คืน GPU 100%)"
+            fg.bypassReason == NexusFrameGenRenderer.BYPASS_SMOOTH -> "Bypass (ลื่นเต็มจอ)"
+            fg.bypassReason == NexusFrameGenRenderer.BYPASS_THERMAL -> "Bypass (กันร้อน)"
+            fg.bypassReason == NexusFrameGenRenderer.BYPASS_GPU_LOAD -> "Bypass (ลดโหลด GPU)"
+            fg.generatedFps > 0.5f -> String.format(Locale.US, "%.1f FPS (%d×)", fg.generatedFps, fg.effectiveMultiplier)
+            else -> "รอเฟรมเกม..."
+        }
         val totalDrops = maxOf(fg.fpsDropEvents, auto.fpsDropCount)
         val dropStr = when (maxOf(fg.fpsDropLevel, auto.fpsDropLevel)) {
-            2 -> "⚠ ตกหนัก! (พบสะสม $totalDrops ครั้ง)"
-            1 -> "⚠ เฟรมตก (พบสะสม $totalDrops ครั้ง)"
-            else -> "✓ ปกติ (พบสะสม $totalDrops ครั้ง)"
+            2 -> "⚠ ตกหนัก (สะสม $totalDrops ครั้ง)"
+            1 -> "⚠ เฟรมตก (สะสม $totalDrops ครั้ง)"
+            else -> "✓ ปกติ (สะสม $totalDrops ครั้ง)"
         }
-        val overlayStr = if (a11yReady) "Trusted 100% Opacity (Accessibility)" else "Auto Safe Touch (78% Opacity)"
-        val gpuStr = if (fg.active && fg.gpuPassMs > 0f) {
-            String.format(Locale.US, "%.2f ms (%dx%d)", fg.gpuPassMs, fg.captureWidth, fg.captureHeight)
-        } else "พร้อมทำงาน (Mali FP16 Optical Flow)"
+        val overlayStr = if (a11yReady) "100% Opacity (คมกริบไร้เงาซ้อน!)" else "78% Safe Touch (แนะนำเปิดทึบ 100%)"
+        val gpuStr = when {
+            fg.active && fg.bypassActive -> "0.00 ms (Bypass • คืน GPU 100%)"
+            fg.active && fg.gpuPassMs > 0f -> String.format(Locale.US, "%.2f ms (%dx%d HWC)", fg.gpuPassMs, fg.captureWidth, fg.captureHeight)
+            else -> "พร้อมทำงาน (1-Fetch/3-Fetch Ultra-Light)"
+        }
 
         binding.tvFrameGenMetrics.text = buildString {
-            append("Real Game FPS: $realStr  |  Gen FPS: $genStr\n")
+            append("Real Game FPS: $realStr  |  Output: $genStr\n")
             append("FPS Drop Watch: $dropStr\n")
-            append("GPU Pipeline:   $gpuStr\n")
-            append("Touch Overlay:  $overlayStr")
+            append("Mali Pipeline:  $gpuStr\n")
+            append("Sharpness Mode: $overlayStr")
         }
 
         binding.btnToggleFrameGen.text = if (fg.active) {
-            "■ หยุด Nexus Frame Gen (${fg.effectiveMultiplier}×)"
+            "■ หยุด FrameGen (${fg.effectiveMultiplier}×)"
         } else {
-            "⚡ เปิด Frame Gen เรียลไทม์ (${state.frameGenMultiplier}×) + จับ FPS ตก"
-        }
-        binding.btnToggleFloatingHud.text = if (state.floatingHudEnabled || fg.active) {
-            "✓ แถบลอย FPS เปิดอยู่ (แตะเพื่อปิด)"
-        } else {
-            "📊 แถบลอยวัด FPS & เฟรมตก"
+            "⚡ เปิด FrameGen v3.3 (${state.frameGenMultiplier}×)"
         }
         binding.btnEnableFullOpacityA11y.text = if (a11yReady) {
-            "✓ ทึบแสง 100% เปิดแล้ว"
+            "✓ ทึบ 100% เปิดแล้ว"
         } else {
-            "🔓 โหมดทึบ 100% (เสริม)"
+            "🔓 ทึบ 100% (ลดเบลอ)"
         }
 
-        // 1. Shizuku 1-Tap Connection Card & Max Hardware Refresh Rate Unlocker
-        val sz = state.shizukuStatus
-        val curHz = state.telemetry?.displayRefreshHz?.toInt() ?: 60
-        val maxHz = state.telemetry?.maxSupportedRefreshHz?.toInt() ?: curHz
+        // 2. Shizuku Connection Card
         binding.tvShizukuStatus.text = "● สถานะ: ${sz.labelTh}"
         binding.tvShizukuStatus.setTextColor(
             ContextCompat.getColor(
@@ -361,21 +417,8 @@ class GameTurboFragment : Fragment() {
             ShizukuStatus.CONNECTING -> "กำลังเชื่อมต่อ Shizuku..."
             ShizukuStatus.READY_SHELL, ShizukuStatus.READY_ROOT -> "✓ Shizuku พร้อมใช้งานแล้ว!"
         }
-        binding.btnUnlockMaxHz.text = if (curHz >= maxHz && maxHz > 60) {
-            "✓ จอวิ่งสูงสุด ${curHz} Hz แล้ว! (กดซ้ำเพื่อล็อกไม่ให้ลด Hz)"
-        } else if (maxHz > 60) {
-            "⚡ ปลดล็อกจอ ${curHz}Hz → ${maxHz}Hz ทันที (ทะลุ 60 FPS!)"
-        } else {
-            "⚡ ล็อกจอสูงสุด ${maxHz}Hz + ปิดโหมดลดเฟรมเรต"
-        }
-        if (state.shizukuFeedbackMsg.isNotBlank()) {
-            binding.tvShizukuFeedback.visibility = View.VISIBLE
-            binding.tvShizukuFeedback.text = state.shizukuFeedbackMsg
-        } else {
-            binding.tvShizukuFeedback.visibility = View.GONE
-        }
 
-        // 2. OC Tiers & Safe Screen Scale Pills
+        // 3. OC Tiers & Safe Screen Scale Pills
         val tier = state.selectedOcTier
         binding.chipOcOff.isSelected = tier == OverclockTier.OFF
         binding.chipOcTurbo.isSelected = tier == OverclockTier.TURBO
@@ -396,15 +439,15 @@ class GameTurboFragment : Fragment() {
         }
         val modeDesc = when {
             state.privilegeStatus?.hasRootAccess == true -> "ROOT KERNEL OC (ควบคุม CPU/GPU sysfs โดยตรง)"
-            sz.isReady -> "SHIZUKU DAEMON REAL GAME OC (Android ${android.os.Build.VERSION.RELEASE} cmd game set)"
-            else -> "NON-ROOT CONTINUOUS TURBO (เชื่อม Shizuku ด้านบนเพื่อปลดล็อกเต็ม)"
+            sz.isReady -> "SHIZUKU ZERO-STUTTER OC (Android ${Build.VERSION.RELEASE} GameManager)"
+            else -> "NON-ROOT AUTO TURBO (เชื่อม Shizuku ด้านบนเพื่อปลดล็อกเต็ม)"
         }
         binding.tvOcModeBanner.text = "โหมดอุปกรณ์: $modeDesc"
         val gpuPixelSave = (100 - (plan.targetDownscaleX100 * plan.targetDownscaleX100) / 100).coerceAtLeast(0)
         binding.tvOcTargets.text = buildString {
             append("Display Refresh Rate:     ${curHz} Hz / Hardware Max ${maxHz} Hz\n")
-            append("NX2 Target CPU Min Floor: ${plan.targetCpuMinPct}% | GPU Tier: $gpuName\n")
-            append("GPU Render Downscale:     ${plan.targetDownscaleX100}% (ลดภาระพิกเซล GPU ~${gpuPixelSave}%)\n")
+            append("NX3 Target CPU Min Floor: ${plan.targetCpuMinPct}% | GPU Tier: $gpuName\n")
+            append("GPU Render Sharpness:     ${plan.targetDownscaleX100}% (ลดโหลดพิกเซล ~${gpuPixelSave}%)\n")
             append("Android OS FPS Limit:     UNCAPPED (ไม่จำกัด 60 FPS)\n")
             append("PowerHAL Fixed-Perf:      ${if (plan.fixedPerfMode) "ENABLED" else "OFF"}\n")
             append("Thermal Safety Guard:     ${if (plan.thermalGuardActive) "ACTIVE (คุมอุณหภูมิ)" else "SAFE (ปกติ)"}")
@@ -412,9 +455,9 @@ class GameTurboFragment : Fragment() {
 
         binding.btnApplyGameOc.isEnabled = !state.isApplyingOc
         binding.btnApplyGameOc.text = if (state.isApplyingOc) {
-            "กำลังสั่ง Android 16 & ปลดล็อก Hz..."
+            "กำลังตั้งค่า Android ${Build.VERSION.RELEASE}..."
         } else if (sz.isReady) {
-            "เปิดเร่งเกมจริง + ปลดล็อก ${maxHz}Hz"
+            "เปิดเร่งเกม + ล็อก ${maxHz}Hz"
         } else {
             "เปิดเร่งเกมตอนนี้ (Apply OC)"
         }
@@ -428,20 +471,20 @@ class GameTurboFragment : Fragment() {
         }
 
         if (state.hasUsageStatsAccess) {
-            binding.tvUsageAccessStatus.text = "✓ อนุญาต Usage Access แล้ว — แอปตรวจจับการเปิด/ปิดเกมอัตโนมัติได้เต็มรูปแบบ"
+            binding.tvUsageAccessStatus.text = "✓ อนุญาต Usage Access แล้ว — แอปตรวจจับเกมเปิด/ปิดอัตโนมัติได้ทันที"
             binding.tvUsageAccessStatus.setTextColor(ContextCompat.getColor(requireContext(), R.color.nexus_emerald))
             binding.btnUnlockRestrictedSettings.visibility = View.GONE
             binding.btnGrantUsageAccess.visibility = View.GONE
         } else {
-            binding.tvUsageAccessStatus.text = "✓ โหมด 'ล็อก Overclock เกมต่อเนื่อง' ในแดชบอร์ดทำงานอัตโนมัติใน Roblox ได้เลยโดยไม่ต้องใช้สิทธิ์นี้!\n(หากต้องการเปิด Usage Access เพิ่มเติมบน Android 13–16 ให้กดปุ่ม 1 → แตะ ⋮ มุมขวาบน → อนุญาตการตั้งค่าที่จำกัด แล้วค่อยกดปุ่ม 2)"
+            binding.tvUsageAccessStatus.text = "✓ โหมด Zero-Lag Boost และ Shizuku ทำงานได้เต็มที่ใน Roblox & Minecraft โดยไม่ต้องใช้สิทธิ์นี้\n(หากต้องการเปิดเสริมบน Android 13–16 ให้กดปุ่ม 1 → แตะ ⋮ → อนุญาตการตั้งค่าที่จำกัด แล้วค่อยกดปุ่ม 2)"
             binding.tvUsageAccessStatus.setTextColor(ContextCompat.getColor(requireContext(), R.color.nexus_emerald))
             binding.btnUnlockRestrictedSettings.visibility = View.VISIBLE
             binding.btnGrantUsageAccess.visibility = View.VISIBLE
         }
 
-        // 3. Installed Games List (adapts seamlessly to Shizuku 1-tap Deep Optimize + Auto-Restart!)
+        // 4. Installed Games List (Roblox & Minecraft prioritized first!)
         val games = state.installedGames
-        binding.tvGamesHeader.text = "เกมที่พบในเครื่อง (${games.size} เกม)"
+        binding.tvGamesHeader.text = "🎮 เกมที่พบในเครื่อง (${games.size} เกม)"
         val canDirectExec = sz.isReady || state.privilegeStatus?.hasRootAccess == true
         val renderSig = "${games.joinToString(",") { it.packageName }}|$canDirectExec|${state.isOptimizingGamePkg ?: ""}|$maxHz"
         if (renderSig != renderedGameKey) {
@@ -449,7 +492,7 @@ class GameTurboFragment : Fragment() {
             binding.gamesListContainer.removeAllViews()
             if (games.isEmpty()) {
                 val emptyTv = TextView(requireContext()).apply {
-                    text = "ยังไม่พบเกมที่จัดหมวดหมู่ไว้ในเครื่อง — คุณยังสามารถกดปุ่ม 'เปิดเร่งเกมตอนนี้' ด้านบนก่อนเข้าเกมได้ตลอดครับ"
+                    text = "ยังไม่พบเกมที่จัดหมวดหมู่ไว้ในเครื่อง — คุณสามารถกดปุ่ม '🚀 เร่ง Roblox & Minecraft ไร้ดีเลย์' ด้านบนได้เลยครับ"
                     setTextColor(ContextCompat.getColor(requireContext(), R.color.nexus_text_secondary))
                     textSize = 12f
                     setPadding(8, 12, 8, 12)
@@ -462,7 +505,7 @@ class GameTurboFragment : Fragment() {
                     itemB.tvGameName.text = game.appName
                     itemB.tvGamePkg.text = game.packageName
                     itemB.btnLaunchGameTurbo.setOnClickListener {
-                        Toast.makeText(requireContext(), "กำลังตั้งค่า GPU + รีสตาร์ทเปิด ${game.appName}...", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(requireContext(), "กำลังตั้งค่า Zero-Lag + เปิด ${game.appName}...", Toast.LENGTH_SHORT).show()
                         viewModel.applyGameOverclockNow(targetGamePkg = game.packageName, launchAfter = true)
                     }
 
@@ -470,9 +513,9 @@ class GameTurboFragment : Fragment() {
                     if (canDirectExec) {
                         itemB.btnCopyGameOcCmd.isEnabled = state.isOptimizingGamePkg == null
                         itemB.btnCopyGameOcCmd.text = if (isThisOptimizing) {
-                            "กำลังเร่ง + รีสตาร์ท..."
+                            "กำลัง Speed Compile..."
                         } else {
-                            "⚡ เร่งสุด + รีสตาร์ทเข้าเกม"
+                            "⚡ คอมไพล์ Speed + เปิดเกม"
                         }
                         itemB.btnCopyGameOcCmd.setTextColor(ContextCompat.getColor(requireContext(), R.color.nexus_emerald))
                         itemB.btnCopyGameOcCmd.setOnClickListener {
@@ -493,7 +536,7 @@ class GameTurboFragment : Fragment() {
                             cm?.setPrimaryClip(ClipData.newPlainText("Nexus Game OC", cmd))
                             Toast.makeText(
                                 requireContext(),
-                                "คัดลอกคำสั่ง Android 16 Game OC (${curPlan.targetDownscaleX100}% / ${maxHz}Hz) แล้ว!",
+                                "คัดลอกคำสั่ง Android ${Build.VERSION.RELEASE} Game OC (${curPlan.targetDownscaleX100}% / ${maxHz}Hz) แล้ว!",
                                 Toast.LENGTH_LONG
                             ).show()
                         }

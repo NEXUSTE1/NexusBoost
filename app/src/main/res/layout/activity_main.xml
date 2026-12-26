@@ -36,7 +36,7 @@
                 android:id="@+id/tvHeaderDevice"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Nexus v2.1.1 Native Android Engine"
+                android:text="Nexus v3.3 • NX3 Zero-Lag Native Engine"
                 android:textColor="@color/nexus_text_secondary"
                 android:textSize="12sp" />
         </LinearLayout>
@@ -46,11 +46,11 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:background="@drawable/bg_pill_emerald"
-            android:paddingStart="10dp"
-            android:paddingTop="4dp"
-            android:paddingEnd="10dp"
-            android:paddingBottom="4dp"
-            android:text="NX2 NATIVE"
+            android:paddingStart="12dp"
+            android:paddingTop="5dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="5dp"
+            android:text="NX3 NATIVE"
             android:textColor="@color/nexus_emerald"
             android:textSize="11sp"
             android:textStyle="bold" />

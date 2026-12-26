@@ -21,9 +21,11 @@ import java.util.Locale
 import kotlin.math.abs
 
 /**
- * Ultra-lightweight draggable Floating FPS & FPS-Drop Monitor Pill.
- * Displays live REAL FPS -> GEN FPS (when FrameGen is active) or live Shizuku SF/GFX FPS,
- * flashes red/amber immediately on FPS drops, and includes a 1-tap stop button right inside games!
+ * Ultra-lightweight, Zero-GPU Glassmorphic Floating FPS & Drop Monitor Pill (v3.3).
+ *
+ * Fixes v3.2 contradiction where low-FPS bypass displayed "(ลื่นแล้ว)" next to "5 FPS":
+ * now shows exact honest state (คืน GPU ให้เกม / พักกันร้อน / พักลดโหลด GPU / ลื่นเต็มจอ)
+ * with dynamic neon border colors matching live frame health.
  */
 class FloatingFpsHud(
     private val context: Context,
@@ -32,10 +34,12 @@ class FloatingFpsHud(
     private val mainHandler = Handler(Looper.getMainLooper())
     private var wm: WindowManager? = null
     private var rootView: LinearLayout? = null
+    private var pillBg: GradientDrawable? = null
     private var tvFps: TextView? = null
     private var tvBadge: TextView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
     private var attached = false
+    private var strokePx: Int = 2
 
     fun show() {
         mainHandler.post { showInternal() }
@@ -53,6 +57,7 @@ class FloatingFpsHud(
         pausedOutsideGame: Boolean = false,
         fpsDropLevel: Int,
         sourceTag: String,
+        bypassReason: String = "",
         tempCelsius: Float?,
     ) {
         mainHandler.post {
@@ -67,8 +72,9 @@ class FloatingFpsHud(
             if (frameGenActive && pausedOutsideGame) {
                 badgeView.text = "⏸ พัก"
                 badgeView.setTextColor(Color.parseColor("#94A3B8"))
-                fpsView.text = "NX3 FG (เข้าเกมเพื่อเริ่ม)$tempPart"
+                fpsView.text = "NX3 (นอกเกม • 0% GPU)$tempPart"
                 fpsView.setTextColor(Color.parseColor("#CBD5E1"))
+                setPillBorderColor("#5564748B")
                 return@post
             }
 
@@ -76,37 +82,64 @@ class FloatingFpsHud(
                 val r = realFps?.toInt() ?: 0
                 val g = generatedFps?.toInt() ?: r
                 fpsView.text = when {
-                    sourceTag == "BYPASS" && r > 0 -> "NX3 แท้ $r FPS (ลื่นแล้ว)$tempPart"
-                    r > 0 -> "NX3 FG ${multiplier}×  $r → $g FPS$tempPart"
-                    else -> "NX3 FG ${multiplier}×  รอภาพเกม...$tempPart"
+                    bypassReason == NexusFrameGenRenderer.BYPASS_LOW_FPS && r > 0 ->
+                        "แท้ $r FPS • คืน GPU ให้เกม$tempPart"
+                    bypassReason == NexusFrameGenRenderer.BYPASS_THERMAL && r > 0 ->
+                        "แท้ $r FPS • พักกันร้อน$tempPart"
+                    bypassReason == NexusFrameGenRenderer.BYPASS_GPU_LOAD && r > 0 ->
+                        "แท้ $r FPS • พักลดโหลด GPU$tempPart"
+                    (bypassReason == NexusFrameGenRenderer.BYPASS_SMOOTH || sourceTag == "BYPASS") && r > 0 ->
+                        "แท้ $r FPS • ลื่นเต็มจอ$tempPart"
+                    r > 0 && multiplier > 1 ->
+                        "FG ${multiplier}×  $r → $g FPS$tempPart"
+                    r > 0 ->
+                        "แท้ $r FPS$tempPart"
+                    else ->
+                        "NX3 รอเข้าเกม...$tempPart"
                 }
             } else {
                 val r = realFps?.toInt()
                 fpsView.text = if (r != null && r > 0) {
-                    val src = if (sourceTag.isNotBlank()) " [$sourceTag]" else ""
+                    val src = if (sourceTag.isNotBlank()) " $sourceTag" else ""
                     "FPS $r$src$tempPart"
                 } else {
-                    "FPS รอจับเกม...$tempPart"
+                    "Zero-Lag พร้อมวัด FPS$tempPart"
                 }
             }
 
-            when (fpsDropLevel) {
-                2 -> {
+            when {
+                fpsDropLevel >= 2 -> {
                     badgeView.text = "⚠ ตกหนัก"
-                    badgeView.setTextColor(Color.parseColor("#FF6B6B"))
-                    fpsView.setTextColor(Color.parseColor("#FFB4B4"))
+                    badgeView.setTextColor(Color.parseColor("#FB7185"))
+                    fpsView.setTextColor(Color.parseColor("#FFE4E6"))
+                    setPillBorderColor("#99FB7185")
                 }
-                1 -> {
+                fpsDropLevel == 1 -> {
                     badgeView.text = "⚠ เฟรมตก"
                     badgeView.setTextColor(Color.parseColor("#FBBF24"))
-                    fpsView.setTextColor(Color.parseColor("#FDE68A"))
+                    fpsView.setTextColor(Color.parseColor("#FEF3C7"))
+                    setPillBorderColor("#99FBBF24")
+                }
+                frameGenActive && bypassReason.isEmpty() && multiplier > 1 -> {
+                    badgeView.text = "⚡ FG"
+                    badgeView.setTextColor(Color.parseColor("#22D3EE"))
+                    fpsView.setTextColor(Color.parseColor("#ECFEFF"))
+                    setPillBorderColor("#9922D3EE")
                 }
                 else -> {
-                    badgeView.text = if (frameGenActive) "● FG" else "● ลื่น"
-                    badgeView.setTextColor(Color.parseColor("#34D399"))
+                    badgeView.text = "● ลื่น"
+                    badgeView.setTextColor(Color.parseColor("#00F0A8"))
                     fpsView.setTextColor(Color.parseColor("#ECFDF5"))
+                    setPillBorderColor("#8800F0A8")
                 }
             }
+        }
+    }
+
+    private fun setPillBorderColor(hex: String) {
+        try {
+            pillBg?.setStroke(strokePx, Color.parseColor(hex))
+        } catch (_: Throwable) {
         }
     }
 
@@ -122,22 +155,29 @@ class FloatingFpsHud(
             ?: return
 
         val dp = context.resources.displayMetrics.density
+        strokePx = (1.25f * dp).toInt().coerceAtLeast(1)
+        val bg = GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(Color.parseColor("#E8091121"), Color.parseColor("#E8101C33"))
+        ).apply {
+            cornerRadius = 20 * dp
+            setStroke(strokePx, Color.parseColor("#8800F0A8"))
+        }
+        pillBg = bg
+
         val container = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding((10 * dp).toInt(), (5 * dp).toInt(), (8 * dp).toInt(), (5 * dp).toInt())
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#CC0D1420"))
-                cornerRadius = 18 * dp
-                setStroke((1 * dp).toInt(), Color.parseColor("#6634D399"))
-            }
+            setPadding((11 * dp).toInt(), (6 * dp).toInt(), (8 * dp).toInt(), (6 * dp).toInt())
+            background = bg
+            elevation = 6 * dp
         }
 
         val badge = TextView(context).apply {
             text = "● NX3"
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor("#34D399"))
+            setTextColor(Color.parseColor("#00F0A8"))
             setPadding(0, 0, (6 * dp).toInt(), 0)
         }
 
@@ -152,7 +192,7 @@ class FloatingFpsHud(
             text = " ✕ "
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor("#FF6B6B"))
+            setTextColor(Color.parseColor("#FB7185"))
             setPadding((8 * dp).toInt(), (2 * dp).toInt(), (4 * dp).toInt(), (2 * dp).toInt())
             setOnClickListener { onStopRequested() }
         }
@@ -179,7 +219,6 @@ class FloatingFpsHud(
             y = (78 * dp).toInt()
         }
 
-        // Smooth drag-to-reposition pill so it never blocks game controls
         var downX = 0f
         var downY = 0f
         var startX = 0
@@ -233,6 +272,7 @@ class FloatingFpsHud(
         } catch (_: Throwable) {
         }
         rootView = null
+        pillBg = null
         tvFps = null
         tvBadge = null
         layoutParams = null

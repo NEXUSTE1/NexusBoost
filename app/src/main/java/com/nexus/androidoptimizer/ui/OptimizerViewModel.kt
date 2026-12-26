@@ -192,6 +192,65 @@ class OptimizerViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    /**
+     * 1-Tap Zero-Lag Native Boost (RECOMMENDED for Roblox & Minecraft):
+     * 1. Stops any capture overlay so Mali GPU runs 100% for the game (0ms extra camera lag, 100% native 2.5K sharp!)
+     * 2. Pre-cleans idle background apps ONCE + locks 90/120Hz + PowerHAL Fixed-Perf + Game Mode Performance
+     * 3. Starts Zero-Lag Auto-Boost daemon (and optionally Floating FPS HUD if overlay permission granted)
+     */
+    fun runZeroLagNativeBoost(enableFloatingHud: Boolean) {
+        if (_uiState.value.isApplyingOc) return
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            _uiState.update {
+                it.copy(
+                    isApplyingOc = true,
+                    shizukuFeedbackMsg = "กำลังเปิด Zero-Lag Native Boost (คมชัด 100% • คืน GPU ให้เกมเต็มที่)..."
+                )
+            }
+            // Stop FrameGen capture overlay if active so GPU is 100% free!
+            if (FrameGenStateHolder.liveState.value.active) {
+                try {
+                    val stopFg = android.content.Intent(app, NexusFrameGenService::class.java).apply {
+                        action = NexusFrameGenService.ACTION_STOP_FRAMEGEN
+                    }
+                    app.startService(stopFg)
+                } catch (_: Throwable) {
+                }
+            }
+            val priv = optimizerEngine.checkPrivileges()
+            val snap = withContext(Dispatchers.IO) { telemetryReader.readSnapshot() }
+            val boostRep = optimizerEngine.runSmartBoost(PerformanceMode.GAME)
+            val nativeRes = ocEngine.applyZeroLagNativeBoostAll(snap.maxSupportedRefreshHz, priv)
+
+            ocEngine.setAutoBoostEnabled(true)
+            if (!NexusAutoBoostService.liveStatus.value.running) {
+                try { NexusAutoBoostService.start(app) } catch (_: Throwable) {}
+            }
+            if (enableFloatingHud) {
+                FrameGenStateHolder.setFloatingHudEnabled(app, true)
+                try { NexusFrameGenService.startFloatingHudOnly(app) } catch (_: Throwable) {}
+            }
+
+            withContext(Dispatchers.IO) { sampleOnce() }
+            val fullMsg = buildString {
+                append(nativeRes.messageTh)
+                append("\n• RAM ว่างพร้อมเล่น: ${boostRep.ramAfterAvailMb} MB (+${boostRep.ramFreedMb} MB)")
+            }
+            _uiState.update {
+                it.copy(
+                    isApplyingOc = false,
+                    autoBoostEnabled = true,
+                    customDownscaleX100 = 100,
+                    floatingHudEnabled = FrameGenStateHolder.isFloatingHudEnabled(app),
+                    lastBoostReport = boostRep,
+                    shizukuFeedbackMsg = fullMsg,
+                    lastTweakResult = nativeRes.copy(messageTh = fullMsg),
+                )
+            }
+        }
+    }
+
     fun startTelemetryLoop() {
         if (telemetryJob?.isActive == true) return
         telemetryJob = viewModelScope.launch(Dispatchers.IO) {

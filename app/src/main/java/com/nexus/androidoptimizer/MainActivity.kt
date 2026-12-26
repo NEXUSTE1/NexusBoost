@@ -125,10 +125,7 @@ class MainActivity : FragmentActivity() {
             },
             onStartZeroLag = {
                 showTab(TAG_GAME_OC)
-                val canHud = NexusFrameGenAccessibilityService.isConnected ||
-                    Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
-                    Settings.canDrawOverlays(this)
-                viewModel.runZeroLagNativeBoost(enableFloatingHud = canHud)
+                viewModel.runZeroLagNativeBoost(enableFloatingHud = false)
             }
         )
     }

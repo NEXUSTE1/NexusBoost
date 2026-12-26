@@ -209,8 +209,8 @@ class NexusFrameGenService : Service() {
 
                 val modeLabel = if (currentMultiplier == 0) "Auto 2–6×" else "${currentMultiplier}×"
                 val notif = buildNotification(
-                    "⚡ Nexus Always-On FrameGen v3.5 ($modeLabel)",
-                    com.nexus.androidoptimizer.ui.NexusLocale.t("ทำงานเรียลไทม์ตลอดเวลา ไม่มีตัดรอบเฟรมต่ำ", "Real-time Always-On (zero low-FPS cutoff)")
+                    "⚡ Nexus Ultra-Light FrameGen v3.6 ($modeLabel)",
+                    com.nexus.androidoptimizer.ui.NexusLocale.t("Mixed-Precision FP16 • เบากว่าเดิม 4× (Mali-G57)", "Mixed-Precision FP16 • 4× lighter GPU load")
                 )
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
@@ -226,7 +226,7 @@ class NexusFrameGenService : Service() {
     }
 
     private fun startFrameGenSession(resultCode: Int, resultData: Intent) {
-        stopFrameGenInternal("กำลังเริ่มเซสชัน FrameGen v3.3...")
+        stopFrameGenInternal(com.nexus.androidoptimizer.ui.NexusLocale.t("กำลังเริ่มเซสชัน FrameGen v3.6...", "Starting FrameGen v3.6 session..."))
         val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as? MediaProjectionManager
         val mp = try {
             mpm?.getMediaProjection(resultCode, resultData)

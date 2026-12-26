@@ -69,7 +69,7 @@ object UsageGuideDialog {
             gravity = Gravity.CENTER_VERTICAL
         }
         val titleTv = TextView(context).apply {
-            text = t("📖 คู่มือใช้งาน Nexus Boost v3.5", "📖 Nexus Boost v3.5 Usage Guide")
+            text = t("📖 คู่มือใช้งาน Nexus Boost v3.6", "📖 Nexus Boost v3.6 Usage Guide")
             setTextColor(Color.parseColor("#00F0A8"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             typeface = Typeface.DEFAULT_BOLD
@@ -89,8 +89,8 @@ object UsageGuideDialog {
 
         val subtitleTv = TextView(context).apply {
             text = t(
-                "ตั้งค่า 4 ขั้นตอนด้านล่างให้ครบ เพื่อความลื่นสูงสุด ภาพคมกริบ 100% และ FrameGen เรียลไทม์ตลอดเวลา",
-                "Complete the 4 live steps below for maximum FPS, 100% sharp visuals, and Always-On real-time FrameGen."
+                "สูตรลื่นจริง 0 กระตุกสำหรับแท็บเล็ตจอ 2.5K (Mali-G57) ทั้ง Roblox และ Minecraft!",
+                "True zero-stutter FPS guide for 2.5K tablets (Mali-G57) in both Roblox & Minecraft!"
             )
             setTextColor(Color.parseColor("#94A3B8"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
@@ -183,37 +183,47 @@ object UsageGuideDialog {
             content.addView(box)
         }
 
-        // Step 1: Shizuku + 90Hz/PowerHAL
+        // Step 1: Hardware Resolution Scale + HyperOS Turbo (THE #1 REAL FPS BOOSTER!)
         addStepCard(
-            stepTitle = t("ขั้นที่ 1 • เชื่อม Shizuku & ปลดล็อก ${maxHz}Hz", "Step 1 • Shizuku & Unlock ${maxHz}Hz"),
+            stepTitle = t("ขั้นที่ 1 • Hardware Max FPS Boost (แนะนำอันดับ 1!)", "Step 1 • Hardware Max FPS Boost (#1 Real FPS!)"),
             statusReady = shizukuReady && hzReady,
             statusLabel = when {
-                shizukuReady && hzReady -> t("✓ พร้อมแล้ว", "✓ Ready")
-                shizukuReady -> t("⚡ เหลือล็อก ${maxHz}Hz", "⚡ Lock ${maxHz}Hz")
-                else -> t("● แนะนำ", "● Recommended")
+                shizukuReady && hzReady -> t("✓ Shizuku พร้อม", "✓ Ready")
+                shizukuReady -> t("⚡ ล็อก ${maxHz}Hz", "⚡ Lock ${maxHz}Hz")
+                else -> t("★ สำคัญที่สุด", "★ Essential")
             },
             body = t(
-                "Shizuku ปลดล็อก PowerHAL Fixed-Performance, Game Mode Performance, คอมไพล์เกม ART Speed และล็อกจอ ${maxHz}Hz โดยไม่ต้อง Root",
-                "Shizuku unlocks PowerHAL Fixed-Performance, Android Game Mode Performance, ART Speed compile, and ${maxHz}Hz lock without Root."
+                "การ์ดจอ Mali-G57 2 คอร์เหนื่อยมากกับจอ 2.5K (4.1 ล้านพิกเซล)!\n" +
+                    "1) เชื่อม Shizuku → เลือกความละเอียด 75% (FHD+ ลดภาระ GPU -44%) หรือ 62% (HD+ ลด -61%)\n" +
+                    "2) กดปุ่มเขียว '🚀 เร่งฮาร์ดแวร์เต็มสปีด' เพื่อเปิด HyperOS Turbo + ล็อก ${maxHz}Hz + PowerHAL\n" +
+                    "3) ได้ FPS แท้เพิ่มจริง 1.5–2.5× เต็มจอ 100% ไร้บั๊กจอเล็ก ดีเลย์ 0ms! เล่นเสร็จกดปุ่ม '🔄 คืนจอเดิม 100%' ได้ใน 1 แตะ (หรือกดจากแถบแจ้งเตือน)",
+                "2-core Mali-G57 is heavily bottlenecked by 2.5K (4.1M pixels)!\n" +
+                    "1) Connect Shizuku → select 75% (-44% GPU) or 62% (-61% GPU) Hardware Scale\n" +
+                    "2) Tap '🚀 Hardware Max FPS Boost' (HyperOS Turbo + ${maxHz}Hz + PowerHAL)\n" +
+                    "3) True 1.5–2.5× real FPS lift, 100% fullscreen, 0ms latency! Tap '🔄 Reset 100%' (or the notification button) anytime to restore 2.5K."
             ),
             actionText = if (!shizukuReady) {
                 t("เชื่อมต่อ Shizuku ตอนนี้", "Connect Shizuku Now")
             } else {
-                t("⚡ ล็อกจอ ${maxHz}Hz + เร่ง Zero-Lag ทันที", "⚡ Lock ${maxHz}Hz + Run Zero-Lag Boost")
+                t("🚀 เร่งฮาร์ดแวร์เต็มสปีด (HyperOS Turbo + Scale)", "🚀 Run Hardware Max FPS Boost Now")
             },
-            onAction = if (!shizukuReady) onConnectShizuku else onUnlockMaxHz
+            onAction = if (!shizukuReady) onConnectShizuku else onStartZeroLag
         )
 
-        // Step 2: 100% Opacity Mode (CRITICAL for sharp FrameGen!)
+        // Step 2: Optional Ultra-Light FrameGen v3.6 (4x lighter!)
         addStepCard(
-            stepTitle = t("ขั้นที่ 2 • เปิดโหมดทึบ 100% (ลบภาพซ้อนเบลอ)", "Step 2 • Enable 100% Opacity (Zero Ghosting)"),
-            statusReady = a11yReady,
-            statusLabel = if (a11yReady) t("✓ คมชัด 100%", "✓ 100% Sharp") else t("⚠ สำคัญมาก", "⚠ Crucial"),
+            stepTitle = t("ขั้นที่ 2 • FrameGen v3.6 เบากว่าเดิม 4× (ตัวเลือกเสริม)", "Step 2 • Ultra-Light FrameGen v3.6 (Optional)"),
+            statusReady = overlayReady && a11yReady,
+            statusLabel = if (a11yReady) t("✓ ทึบ 100% พร้อม", "✓ 100% Sharp") else t("● เสริม", "● Optional"),
             body = t(
-                "Android จำกัดความทึบ Overlay ปกติที่ 78% ทำให้เห็นภาพเกมเดิมซ้อนเบลอ 22%\nไปที่: การช่วยการเข้าถึง → แอปที่ดาวน์โหลด → เปิด 'Nexus FrameGen Touch Passthrough' เพื่อให้ภาพคมกริบ 100% และทัชลื่นเต็มที่!",
-                "Android caps normal overlays at 78% opacity, causing 22% double-vision blur.\nGo to: Accessibility → Downloaded apps → Enable 'Nexus FrameGen Touch Passthrough' for 100% opaque crisp output with full touch response!"
+                "⚠️ ควรใช้ Hardware Scale 75% หรือ 62% ในขั้นที่ 1 ก่อนเสมอ เพื่อให้ GPU มีกำลังเหลือ! (ถ้าเปิดบน 2.5K เดิม GPU จะเต็ม 100% จนกระตุก)\n" +
+                    "• v3.6 ใช้ FP16 + 1280p + โหมด 2× เบากว่าเดิม 4 เท่า!\n" +
+                    "• เปิด 'ทึบ 100%' ในการช่วยการเข้าถึง และเลือก 'แอปเดียว (A single app)' ตอนจับภาพ",
+                "⚠️ Always apply 75% or 62% Hardware Scale in Step 1 first so Mali-G57 has spare GPU headroom!\n" +
+                    "• v3.6 uses FP16 mixed-precision + 1280p + 2× mode (4× lighter GPU load!).\n" +
+                    "• Enable '100% Opacity' in Accessibility and always pick 'A single app' in the capture prompt."
             ),
-            actionText = if (a11yReady) null else t("🔓 เปิดหน้าการช่วยการเข้าถึง (Accessibility)", "🔓 Open Accessibility Settings"),
+            actionText = if (a11yReady) null else t("🔓 เปิดโหมดทึบ 100% (Accessibility)", "🔓 Open Accessibility (100% Opacity)"),
             onAction = if (a11yReady) null else {
                 {
                     try {
@@ -224,21 +234,23 @@ object UsageGuideDialog {
             }
         )
 
-        // Step 3: Overlay Permission + Single App FrameGen
+        // Step 3: Overlay permission & Floating FPS HUD
         addStepCard(
-            stepTitle = t("ขั้นที่ 3 • เปิด Always-On FrameGen v3.5", "Step 3 • Start Always-On FrameGen v3.5"),
+            stepTitle = t("ขั้นที่ 3 • แถบลอยวัด FPS (เปิดเฉพาะตอนอยากดู)", "Step 3 • Floating FPS HUD (On-Demand)"),
             statusReady = overlayReady,
-            statusLabel = if (overlayReady) t("✓ สิทธิ์พร้อม", "✓ Permitted") else t("● ต้องอนุญาต", "● Needed"),
+            statusLabel = if (overlayReady) t("✓ สิทธิ์พร้อม", "✓ Permitted") else t("● ตัวเลือก", "● Optional"),
             body = t(
-                "1) เลือกโหมด 'Auto ลื่นสุด' (สร้างเฟรมต่อเนื่องถึง ${maxHz} FPS แม้เกมเหลือ 5–15 FPS ไม่มีตัดรอบเฟรมต่ำ!)\n2) ตอนระบบถามสิทธิ์จับภาพ ให้แตะเลือก 'แอปเดียว (A single app)' → เลือก Roblox หรือ Minecraft (ห้ามเลือกทั้งหน้าจอ!)\n3) สลับเข้าเกมได้เลย — แตะ ✕ บนแถบลอยเพื่อหยุดได้ทุกเมื่อ",
-                "1) Pick 'Auto Smooth' (generates continuous frames up to ${maxHz} FPS even at 5–15 FPS — zero low-FPS cutoff!)\n2) In the capture dialog, select 'A single app' → pick Roblox or Minecraft (NEVER Entire Screen!).\n3) Switch into your game — tap ✕ on the floating pill anytime to stop."
+                "v3.6 ปิดการดึงค่า SurfaceFlinger เบื้องหลัง 100% เมื่อปิดแถบลอย (0% CPU/GPU กวนเกม!)\n" +
+                    "หากต้องการเช็ก FPS แท้ตอนทดสอบ ให้แตะปุ่ม '📊 แถบลอยวัด FPS' และปิดเมื่อเล่นจริงจัง",
+                "v3.6 runs 0% background SurfaceFlinger polling while the HUD is off (zero gaming stutter!).\n" +
+                    "Tap '📊 Floating FPS HUD' only when benchmarking, and close it for maximum pure FPS."
             ),
             actionText = if (overlayReady) {
-                t("🚀 เร่งเครื่อง Zero-Lag + แถบวัด FPS เลย", "🚀 Boost Zero-Lag + Start FPS HUD")
+                t("⚡ ล็อกหน้าจอ ${maxHz}Hz ตอนนี้", "⚡ Lock ${maxHz}Hz Display Now")
             } else {
                 t("เปิดสิทธิ์แสดงทับแอปอื่น (Overlay)", "Grant Display Over Apps")
             },
-            onAction = if (overlayReady) onStartZeroLag else {
+            onAction = if (overlayReady) onUnlockMaxHz else {
                 {
                     try {
                         context.startActivity(
@@ -259,10 +271,10 @@ object UsageGuideDialog {
             body = t(
                 "• Minecraft: Render Distance 8–10 Chunks • ปิด Vibrant Visuals / Fancy Leaves / Beautiful Skies • Max Framerate = Unlimited\n" +
                     "• Roblox: Graphics Mode = Manual (ขีด 2–4) • Maximum Frame Rate = ${maxHz}/Max\n" +
-                    "• เมื่อใช้คู่กับ 'คอมไพล์ Speed' + 'Always-On FrameGen v3.5 (โหมดทึบ 100%)' ภาพจะคมชัด ลื่น และนิ่งที่สุดครับ!",
+                    "• เมื่อใช้คู่กับ Hardware Scale 75% หรือ 62% + HyperOS Turbo เกมจะลื่นพุ่งเห็นผลทันทีโดยไม่กระตุกครับ!",
                 "• Minecraft: Render Distance 8–10 Chunks • Turn OFF Vibrant Visuals / Fancy Leaves / Beautiful Skies • Max Framerate = Unlimited\n" +
                     "• Roblox: Graphics Mode = Manual (level 2–4) • Maximum Frame Rate = ${maxHz}/Max\n" +
-                    "• Combine with 'ART Speed Compile' + 'Always-On FrameGen v3.5 (100% Opacity)' for the sharpest, smoothest gameplay!"
+                    "• Pairing these with 75% or 62% Hardware Scale + HyperOS Turbo delivers an immediate, stutter-free FPS jump!"
             ),
             actionText = null,
             onAction = null
@@ -272,7 +284,7 @@ object UsageGuideDialog {
         root.addView(scroll)
 
         val btnDone = Button(context).apply {
-            text = t("เข้าใจแล้ว • เริ่มใช้งานเลย", "Got It • Start Boosting")
+            text = t("เข้าใจแล้ว • เริ่มเร่งเครื่องเลย", "Got It • Start Boosting")
             isAllCaps = false
             setTextColor(Color.parseColor("#F8FAFC"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)

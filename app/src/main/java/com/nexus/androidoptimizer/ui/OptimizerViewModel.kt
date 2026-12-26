@@ -61,10 +61,12 @@ data class OptimizerUiState(
     val autoBoostLive: AutoBoostLiveStatus = AutoBoostLiveStatus(),
     val frameGenLive: FrameGenLiveState = FrameGenLiveState(),
     val frameGenMultiplier: Int = 2,
-    val frameGenFastFlow: Boolean = true,
+    val frameGenFastFlow: Boolean = false,
     val floatingHudEnabled: Boolean = false,
+    val hardwareResScalePct: Int = 75,
+    val hardwareResApplied: Boolean = false,
     val selectedOcTier: OverclockTier = OverclockTier.OVERCLOCK,
-    val customDownscaleX100: Int = 0, // 0 = NX2 Auto, else 70/75/85/100
+    val customDownscaleX100: Int = 100,
     val shizukuStatus: ShizukuStatus = ShizukuStatus.NOT_INSTALLED,
     val shizukuFeedbackMsg: String = "",
     val isOptimizingGamePkg: String? = null,
@@ -109,6 +111,8 @@ class OptimizerViewModel(application: Application) : AndroidViewModel(applicatio
             frameGenMultiplier = FrameGenStateHolder.getPreferredMultiplier(application),
             frameGenFastFlow = FrameGenStateHolder.isFastFlowMode(application),
             floatingHudEnabled = FrameGenStateHolder.isFloatingHudEnabled(application),
+            hardwareResScalePct = ocEngine.getHardwareResScalePct(),
+            hardwareResApplied = ocEngine.isHardwareResApplied(),
             selectedOcTier = ocEngine.getOverclockTier(),
             customDownscaleX100 = ocEngine.getCustomDownscaleX100(),
             shizukuStatus = ShizukuBridge.status.value,
@@ -129,6 +133,8 @@ class OptimizerViewModel(application: Application) : AndroidViewModel(applicatio
                     it.copy(
                         autoBoostLive = live,
                         autoBoostEnabled = ocEngine.isAutoBoostEnabled() || live.running,
+                        hardwareResScalePct = ocEngine.getHardwareResScalePct(),
+                        hardwareResApplied = ocEngine.isHardwareResApplied(),
                     )
                 }
             }
@@ -165,8 +171,8 @@ class OptimizerViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun selectFrameGenMultiplier(mult: Int) {
         val safe = when (mult) {
-            2, 3 -> mult
-            else -> 0
+            0, 2, 3 -> mult
+            else -> 2
         }
         val app = getApplication<Application>()
         FrameGenStateHolder.setPreferredMultiplier(app, safe)
@@ -179,6 +185,65 @@ class OptimizerViewModel(application: Application) : AndroidViewModel(applicatio
         FrameGenStateHolder.setFastFlowMode(app, fast)
         _uiState.update { it.copy(frameGenFastFlow = fast) }
         NexusFrameGenService.updateLiveOptions(app, _uiState.value.frameGenMultiplier, fast)
+    }
+
+    fun selectHardwareResScale(pct: Int) {
+        ocEngine.setHardwareResScalePct(pct)
+        _uiState.update { it.copy(hardwareResScalePct = ocEngine.getHardwareResScalePct()) }
+    }
+
+    fun applyHardwareResScaleNow(pct: Int) {
+        if (_uiState.value.isApplyingOc) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isApplyingOc = true,
+                    shizukuFeedbackMsg = NexusLocale.t(
+                        "กำลังปรับความละเอียดฮาร์ดแวร์เป็น ${pct}%...",
+                        "Applying ${pct}% Hardware Display Scale..."
+                    )
+                )
+            }
+            val priv = optimizerEngine.checkPrivileges()
+            val res = ocEngine.applyHardwareResolutionScale(pct, priv)
+            withContext(Dispatchers.IO) { sampleOnce() }
+            _uiState.update {
+                it.copy(
+                    isApplyingOc = false,
+                    hardwareResScalePct = ocEngine.getHardwareResScalePct(),
+                    hardwareResApplied = ocEngine.isHardwareResApplied(),
+                    shizukuFeedbackMsg = res.messageTh,
+                    lastTweakResult = res,
+                )
+            }
+        }
+    }
+
+    fun resetHardwareResolutionNow() {
+        if (_uiState.value.isApplyingOc) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isApplyingOc = true,
+                    shizukuFeedbackMsg = NexusLocale.t(
+                        "กำลังคืนความละเอียดหน้าจอเดิมแท้ 100% (Native 2.5K)...",
+                        "Restoring 100% Native display resolution..."
+                    )
+                )
+            }
+            val priv = optimizerEngine.checkPrivileges()
+            val res = ocEngine.resetHardwareResolutionNow(priv)
+            withContext(Dispatchers.IO) { sampleOnce() }
+            _uiState.update {
+                it.copy(
+                    isApplyingOc = false,
+                    hardwareResScalePct = ocEngine.getHardwareResScalePct(),
+                    hardwareResApplied = ocEngine.isHardwareResApplied(),
+                    shizukuFeedbackMsg = res.messageTh,
+                    lastTweakResult = res,
+                )
+            }
+        }
     }
 
     fun setFloatingHudEnabled(enabled: Boolean) {
@@ -196,19 +261,24 @@ class OptimizerViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     /**
-     * 1-Tap Zero-Lag Native Boost (RECOMMENDED for Roblox & Minecraft):
-     * 1. Stops any capture overlay so Mali GPU runs 100% for the game (0ms extra camera lag, 100% native 2.5K sharp!)
-     * 2. Pre-cleans idle background apps ONCE + locks 90/120Hz + PowerHAL Fixed-Perf + Game Mode Performance
-     * 3. Starts Zero-Lag Auto-Boost daemon (and optionally Floating FPS HUD if overlay permission granted)
+     * 1-Tap Hardware Max FPS Boost (RECOMMENDED #1 for Roblox & Minecraft on Mali-G57 MC2 / 2.5K):
+     * 1. Stops any capture overlay so Mali GPU runs 100% for the game (0ms latency, 0% overlay load!)
+     * 2. Applies selected Hardware Resolution Scale (75%=-44% GPU, 62%=-61% GPU, 50%=-75% GPU) via Shizuku
+     * 3. Enables HyperOS Performance Mode (`speed_mode 1`), locks 90/120Hz, PowerHAL Fixed-Perf, Game Mode Performance
+     * 4. Starts Zero-Poll Auto-Boost daemon (0% dumpsys polling unless Floating HUD is explicitly toggled ON!)
      */
-    fun runZeroLagNativeBoost(enableFloatingHud: Boolean) {
+    fun runZeroLagNativeBoost(enableFloatingHud: Boolean = false) {
         if (_uiState.value.isApplyingOc) return
         viewModelScope.launch {
             val app = getApplication<Application>()
+            val hwScale = _uiState.value.hardwareResScalePct
             _uiState.update {
                 it.copy(
                     isApplyingOc = true,
-                    shizukuFeedbackMsg = "กำลังเปิด Zero-Lag Native Boost (คมชัด 100% • คืน GPU ให้เกมเต็มที่)..."
+                    shizukuFeedbackMsg = NexusLocale.t(
+                        "กำลังเร่งฮาร์ดแวร์เต็มสปีด (Scale ${hwScale}% + HyperOS Turbo + ล็อกจอสูงสุด)...",
+                        "Applying Hardware Max FPS Boost (${hwScale}% Scale + HyperOS Turbo + Max Hz)..."
+                    )
                 )
             }
             // Stop FrameGen capture overlay if active so GPU is 100% free!
@@ -224,7 +294,11 @@ class OptimizerViewModel(application: Application) : AndroidViewModel(applicatio
             val priv = optimizerEngine.checkPrivileges()
             val snap = withContext(Dispatchers.IO) { telemetryReader.readSnapshot() }
             val boostRep = optimizerEngine.runSmartBoost(PerformanceMode.GAME)
-            val nativeRes = ocEngine.applyZeroLagNativeBoostAll(snap.maxSupportedRefreshHz, priv)
+            val nativeRes = ocEngine.applyZeroLagNativeBoostAll(
+                maxDisplayHz = snap.maxSupportedRefreshHz,
+                priv = priv,
+                hwScalePct = hwScale,
+            )
 
             ocEngine.setAutoBoostEnabled(true)
             if (!NexusAutoBoostService.liveStatus.value.running) {
@@ -238,13 +312,20 @@ class OptimizerViewModel(application: Application) : AndroidViewModel(applicatio
             withContext(Dispatchers.IO) { sampleOnce() }
             val fullMsg = buildString {
                 append(nativeRes.messageTh)
-                append("\n• RAM ว่างพร้อมเล่น: ${boostRep.ramAfterAvailMb} MB (+${boostRep.ramFreedMb} MB)")
+                append(
+                    NexusLocale.t(
+                        "\n• RAM ว่างพร้อมเล่น: ${boostRep.ramAfterAvailMb} MB (+${boostRep.ramFreedMb} MB)",
+                        "\n• Available RAM: ${boostRep.ramAfterAvailMb} MB (+${boostRep.ramFreedMb} MB)"
+                    )
+                )
             }
             _uiState.update {
                 it.copy(
                     isApplyingOc = false,
                     autoBoostEnabled = true,
                     customDownscaleX100 = 100,
+                    hardwareResScalePct = ocEngine.getHardwareResScalePct(),
+                    hardwareResApplied = ocEngine.isHardwareResApplied(),
                     floatingHudEnabled = FrameGenStateHolder.isFloatingHudEnabled(app),
                     lastBoostReport = boostRep,
                     shizukuFeedbackMsg = fullMsg,
@@ -527,6 +608,8 @@ class OptimizerViewModel(application: Application) : AndroidViewModel(applicatio
             _uiState.update {
                 it.copy(
                     selectedOcTier = OverclockTier.OFF,
+                    hardwareResScalePct = ocEngine.getHardwareResScalePct(),
+                    hardwareResApplied = ocEngine.isHardwareResApplied(),
                     overclockPlan = plan,
                     lastOcResult = OverclockApplyResult(
                         appliedKernelLevel = false,
@@ -534,7 +617,10 @@ class OptimizerViewModel(application: Application) : AndroidViewModel(applicatio
                         appliedGameMode = false,
                         appliedRefreshRate = false,
                         activePlan = plan,
-                        summaryTh = "คืนค่าความเร็ว CPU/GPU และปิดโหมด Game Overclock เรียบร้อยแล้ว"
+                        summaryTh = NexusLocale.t(
+                            "คืนความละเอียดจอ 100% + ความเร็ว CPU/GPU และปิดโหมด Game Overclock เรียบร้อยแล้ว",
+                            "Restored 100% native display, CPU/GPU clocks, and disabled Game Overclock."
+                        )
                     )
                 )
             }
@@ -612,6 +698,8 @@ class OptimizerViewModel(application: Application) : AndroidViewModel(applicatio
             _uiState.update {
                 it.copy(
                     selectedMode = PerformanceMode.BALANCED,
+                    hardwareResScalePct = ocEngine.getHardwareResScalePct(),
+                    hardwareResApplied = ocEngine.isHardwareResApplied(),
                     lastTweakResult = res,
                 )
             }

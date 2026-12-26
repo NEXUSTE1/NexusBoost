@@ -12,8 +12,8 @@ android {
         applicationId = "com.nexus.androidoptimizer"
         minSdk = 24
         targetSdk = 35
-        versionCode = 350
-        versionName = "3.5.0"
+        versionCode = 360
+        versionName = "3.6.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         resourceConfigurations += listOf("en", "th")

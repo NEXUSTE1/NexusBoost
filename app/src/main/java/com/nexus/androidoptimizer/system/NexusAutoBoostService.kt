@@ -92,6 +92,16 @@ class NexusAutoBoostService : Service() {
                 shutdownCleanly()
                 return START_NOT_STICKY
             }
+            ACTION_RESET_RESOLUTION -> {
+                serviceScope.launch {
+                    try {
+                        val priv = optimizerEngine.checkPrivileges()
+                        ocEngine.resetHardwareResolutionNow(priv)
+                    } catch (_: Throwable) {
+                    }
+                }
+                return START_STICKY
+            }
             ACTION_BOOST_NOW -> {
                 lastSweepMs = 0L
                 lastClockMs = 0L
@@ -159,7 +169,9 @@ class NexusAutoBoostService : Service() {
                         cachedP95Us = fgState.p95FrameUs
                         cachedFpsSource = if (fgState.bypassActive) "BYPASS" else "NX3-FG"
                         cachedFrameScore = ((fgState.realFps / snap.displayRefreshHz.coerceAtLeast(60f)) * 100f).toInt().coerceIn(20, 100)
-                    } else if (shizukuReady && (hudWanted || detectedGame) && (now - lastFpsPollMs >= 3500L)) {
+                    } else if (shizukuReady && hudWanted && (now - lastFpsPollMs >= 4500L)) {
+                        // ONLY poll SurfaceFlinger when user explicitly enabled the Floating FPS HUD!
+                        // When HUD is OFF, ZERO shell/dumpsys spawns during gameplay -> 0% stutter!
                         lastFpsPollMs = now
                         val sfSample = ShizukuBridge.sampleRealSurfaceFlingerTimestamps(if (detectedGame) fgPkg else null)
                         if (sfSample != null && sfSample.timestampsNs.size >= 3) {
@@ -210,11 +222,11 @@ class NexusAutoBoostService : Service() {
                         psiAvg10X100 = psiX100,
                         frameSmoothness = cachedFrameScore,
                     )
-                    // Gentle 3.5s cadence when HUD is live; zero unnecessary background polling!
+                    // Zero-interference sleep: 4.5s if HUD is visible, else 15-20s silent sleep!
                     sleepMs = if (hudWanted && !fgState.active) {
-                        decision.nextTickMs.coerceAtMost(3500L)
+                        4500L
                     } else {
-                        decision.nextTickMs.coerceAtLeast(4000L)
+                        decision.nextTickMs.coerceAtLeast(15_000L)
                     }
 
                     val activeGamePkg = if (detectedGame) fgPkg else null
@@ -401,6 +413,14 @@ class NexusAutoBoostService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val resetResIntent = Intent(this, NexusAutoBoostService::class.java).apply {
+            action = ACTION_RESET_RESOLUTION
+        }
+        val resetResPending = PendingIntent.getService(
+            this, 3, resetResIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_nav_dashboard)
             .setContentTitle(title)
@@ -408,8 +428,8 @@ class NexusAutoBoostService : Service() {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(openPending)
-            .addAction(0, "เร่งทันที", boostNowPending)
-            .addAction(0, "ปิด", stopPending)
+            .addAction(0, com.nexus.androidoptimizer.ui.NexusLocale.t("คืนจอ 100%", "Reset 100%"), resetResPending)
+            .addAction(0, com.nexus.androidoptimizer.ui.NexusLocale.t("ปิด", "Stop"), stopPending)
             .build()
     }
 
@@ -426,6 +446,7 @@ class NexusAutoBoostService : Service() {
         private const val NOTIF_ID = 2201
         const val ACTION_START = "com.nexus.androidoptimizer.ACTION_START_AUTOBOOST"
         const val ACTION_BOOST_NOW = "com.nexus.androidoptimizer.ACTION_BOOST_NOW"
+        const val ACTION_RESET_RESOLUTION = "com.nexus.androidoptimizer.ACTION_RESET_RESOLUTION"
         const val ACTION_STOP = "com.nexus.androidoptimizer.ACTION_STOP_AUTOBOOST"
 
         private val _liveStatus = MutableStateFlow(AutoBoostLiveStatus())

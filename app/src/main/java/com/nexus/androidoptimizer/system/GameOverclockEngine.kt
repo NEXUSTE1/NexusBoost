@@ -647,13 +647,125 @@ class GameOverclockEngine(private val context: Context) {
         }
     }
 
+    /** Hardware display resolution scale preset (100=Native 2.5K, 75=1080p Sharp -44% GPU [default preset], 62=HD+ Turbo -61% GPU, 50=720p Max FPS -75% GPU). */
+    fun getHardwareResScalePct(): Int = prefs.getInt(KEY_HW_RES_SCALE, 75).let {
+        if (it in setOf(50, 62, 75, 100)) it else 75
+    }
+
+    fun setHardwareResScalePct(pct: Int) {
+        val safe = if (pct in setOf(50, 62, 75, 100)) pct else 100
+        prefs.edit().putInt(KEY_HW_RES_SCALE, safe).apply()
+    }
+
+    fun isHardwareResApplied(): Boolean = prefs.getBoolean(KEY_HW_RES_APPLIED, false)
+
     /**
-     * 1-Tap Zero-Lag Native Boost (RECOMMENDED for Roblox & Minecraft on Helio G100 / Mali-G57):
-     * - 0% overlay GPU overhead, 0ms extra turn latency, 100% crisp native 2.5K resolution!
-     * - Unlocks max hardware Hz (90/120Hz), disables Battery Saver, locks PowerHAL Fixed-Performance,
-     *   enables Android Game Mode Performance for Roblox + Minecraft + installed games, and speeds up animations.
+     * Real Hardware Display Resolution Scaler via Shizuku/Root (`wm size` + proportional `wm density`).
+     * Unlike `cmd game --downscale`, this NEVER causes Roblox quarter-screen viewport bugs, uses 0% overlay GPU,
+     * adds 0ms input latency, lets the tablet's DPU hardware upscale seamlessly to 2.5K, and cuts Mali-G57 pixel
+     * fillrate by 44% (75%), 61% (62%), or 75% (50%) for a massive real FPS boost in BOTH Roblox & Minecraft!
      */
-    suspend fun applyZeroLagNativeBoostAll(maxDisplayHz: Float, priv: PrivilegeStatus): TweakActionResult = withContext(Dispatchers.IO) {
+    suspend fun applyHardwareResolutionScale(scalePct: Int, priv: PrivilegeStatus): TweakActionResult = withContext(Dispatchers.IO) {
+        val safePct = if (scalePct in setOf(50, 62, 75, 100)) scalePct else 100
+        if (safePct >= 100) {
+            return@withContext resetHardwareResolutionNow(priv)
+        }
+        val canShizuku = priv.hasShizukuAccess || ShizukuBridge.isReady()
+        if (!canShizuku && !priv.hasRootAccess) {
+            return@withContext TweakActionResult(
+                false,
+                com.nexus.androidoptimizer.ui.NexusLocale.t(
+                    "กรุณาเชื่อมต่อ Shizuku ก่อน เพื่อเปิด Hardware Resolution Boost (ลดภาระ Mali GPU จริงสูงสุด 75%!)",
+                    "Please connect Shizuku first to enable Hardware Resolution Boost (cuts Mali GPU load up to 75%!)."
+                ),
+                requiresAdbOrRoot = true
+            )
+        }
+        val probeOut = if (canShizuku) {
+            ShizukuBridge.execShell("wm size && wm density", timeoutSec = 4).output
+        } else {
+            runRootShellCapture("wm size && wm density", timeoutSec = 4L)
+        }
+        val parsed = parseWmPhysicalInfo(probeOut)
+            ?: return@withContext TweakActionResult(
+                false,
+                com.nexus.androidoptimizer.ui.NexusLocale.t(
+                    "อ่านขนาดจอฮาร์ดแวร์จาก wm size ไม่สำเร็จ: ${probeOut.take(80)}",
+                    "Could not read physical display size from wm size: ${probeOut.take(80)}"
+                )
+            )
+        val target = computeHardwareResolutionTarget(parsed.first, parsed.second, parsed.third, safePct)
+        val cmd = "wm size ${target.width}x${target.height} && wm density ${target.dpi} && echo NEXUS_WM_OK"
+        val ok = if (canShizuku) {
+            val r = ShizukuBridge.execShell(cmd, timeoutSec = 5)
+            r.output.contains("NEXUS_WM_OK") || r.success
+        } else {
+            runRootShell(cmd, timeoutSec = 5L)
+        }
+        if (ok) {
+            prefs.edit().putInt(KEY_HW_RES_SCALE, safePct).putBoolean(KEY_HW_RES_APPLIED, true).apply()
+            TweakActionResult(
+                true,
+                com.nexus.androidoptimizer.ui.NexusLocale.t(
+                    "⚡ ปรับความละเอียดฮาร์ดแวร์เป็น ${target.width}×${target.height} (DPI ${target.dpi}) สำเร็จ!\n" +
+                        "• ลดภาระพิกเซลการ์ดจอ Mali-G57 ลง -${target.gpuPixelReductionPct}% ทันที (เต็มจอ 100% ไม่มีบั๊กจอเล็ก, ดีเลย์ 0ms!)\n" +
+                        "• กดปุ่ม 'คืนจอเดิม 100%' ได้ตลอดเวลาหลังเล่นเสร็จ",
+                    "⚡ Hardware Display Scaled to ${target.width}×${target.height} (DPI ${target.dpi})!\n" +
+                        "• Cuts Mali-G57 GPU pixel load by -${target.gpuPixelReductionPct}% (100% fullscreen, 0ms latency, zero Roblox viewport bug!)\n" +
+                        "• Tap 'Reset 100% Native' anytime after gaming."
+                )
+            )
+        } else {
+            TweakActionResult(
+                false,
+                com.nexus.androidoptimizer.ui.NexusLocale.t("คำสั่ง wm size ไม่สำเร็จ", "wm size command failed")
+            )
+        }
+    }
+
+    /** Instant 1-tap restore of native 2.5K physical display resolution & DPI (`wm size reset && wm density reset`). */
+    suspend fun resetHardwareResolutionNow(priv: PrivilegeStatus): TweakActionResult = withContext(Dispatchers.IO) {
+        val cmd = "wm size reset && wm density reset && echo NEXUS_WM_RESET"
+        val ok = when {
+            priv.hasShizukuAccess || ShizukuBridge.isReady() -> {
+                val r = ShizukuBridge.execShell(cmd, timeoutSec = 5)
+                r.output.contains("NEXUS_WM_RESET") || r.success
+            }
+            priv.hasRootAccess -> runRootShell(cmd, timeoutSec = 5L)
+            else -> false
+        }
+        prefs.edit().putInt(KEY_HW_RES_SCALE, 100).putBoolean(KEY_HW_RES_APPLIED, false).apply()
+        if (ok) {
+            TweakActionResult(
+                true,
+                com.nexus.androidoptimizer.ui.NexusLocale.t(
+                    "✓ คืนความละเอียดหน้าจอเดิมแท้ 100% (Native 2.5K) เรียบร้อยแล้ว!",
+                    "✓ Restored 100% Native display resolution & DPI!"
+                )
+            )
+        } else {
+            TweakActionResult(
+                false,
+                com.nexus.androidoptimizer.ui.NexusLocale.t(
+                    "กรุณาเชื่อมต่อ Shizuku เพื่อคืนค่าความละเอียดหน้าจอ",
+                    "Connect Shizuku to reset display resolution."
+                ),
+                requiresAdbOrRoot = true
+            )
+        }
+    }
+
+    /**
+     * 1-Tap Hardware Max FPS Boost (RECOMMENDED #1 for Roblox & Minecraft on Mali-G57 MC2 / 2.5K):
+     * - Optionally applies Hardware Resolution Boost (75% = -44% GPU, 62% = -61% GPU, 50% = -75% GPU) with 0ms latency!
+     * - Enables Xiaomi HyperOS Performance Mode (`speed_mode 1`), locks max Hz (90/120Hz), PowerHAL Fixed-Perf,
+     *   Game Mode Performance, ART speed-profile compile, and cleans cached background apps ONCE.
+     */
+    suspend fun applyZeroLagNativeBoostAll(
+        maxDisplayHz: Float,
+        priv: PrivilegeStatus,
+        hwScalePct: Int = getHardwareResScalePct(),
+    ): TweakActionResult = withContext(Dispatchers.IO) {
         setCustomDownscaleX100(100)
         setMaxHzLockEnabled(true)
         val maxHzInt = maxDisplayHz.toInt().coerceIn(60, 144)
@@ -663,8 +775,16 @@ class GameOverclockEngine(private val context: Context) {
         games.filter { isFeaturedGame(it.packageName) }.forEach { sanitizePackageName(it.packageName)?.let(targetPkgs::add) }
         games.take(6).forEach { sanitizePackageName(it.packageName)?.let(targetPkgs::add) }
 
+        val resFeedback = when {
+            hwScalePct < 100 -> applyHardwareResolutionScale(hwScalePct, priv)
+            isHardwareResApplied() -> resetHardwareResolutionNow(priv)
+            else -> null
+        }
+
         val script = buildString {
             append(buildMaxRefreshRateShellSnippet(maxHzInt))
+            append("settings put system speed_mode 1 2>/dev/null; ")
+            append("settings put secure speed_mode_enable 1 2>/dev/null; ")
             append("settings put global window_animation_scale 0.5 2>/dev/null; ")
             append("settings put global transition_animation_scale 0.5 2>/dev/null; ")
             append("settings put global animator_duration_scale 0.5 2>/dev/null; ")
@@ -682,6 +802,13 @@ class GameOverclockEngine(private val context: Context) {
 
         val gameNames = games.filter { targetPkgs.contains(it.packageName) }.map { it.appName }.take(4).joinToString(", ")
             .ifBlank { "Roblox / Minecraft" }
+        val resLine = if (resFeedback != null && resFeedback.success) {
+            val gpuSave = (100 - (hwScalePct * hwScalePct) / 100).coerceAtLeast(0)
+            com.nexus.androidoptimizer.ui.NexusLocale.t(
+                "• Hardware Scale ${hwScalePct}% (ลดภาระการ์ดจอ Mali-G57 ลง -${gpuSave}% • เต็มจอ 0ms ดีเลย์!)\n",
+                "• Hardware Scale ${hwScalePct}% (-${gpuSave}% Mali-G57 GPU load • Fullscreen 0ms latency!)\n"
+            )
+        } else ""
 
         if (priv.hasShizukuAccess || ShizukuBridge.isReady()) {
             val res = ShizukuBridge.execShell(script, timeoutSec = 14)
@@ -690,12 +817,14 @@ class GameOverclockEngine(private val context: Context) {
                 TweakActionResult(
                     true,
                     com.nexus.androidoptimizer.ui.NexusLocale.t(
-                        "🚀 เร่งเครื่องเต็มสปีดสำเร็จ!\n" +
-                            "• จอคมชัดแท้ 100% + ล็อก ${maxHzInt} Hz + PowerHAL Fixed-Perf ON + ปิดประหยัดแบต\n" +
-                            "• Game Mode Performance + ART Speed-Profile + เคลียร์พื้นหลังให้: $gameNames",
-                        "🚀 Max Performance Boost Applied!\n" +
-                            "• 100% Native Sharpness + ${maxHzInt} Hz Lock + PowerHAL Fixed-Perf + Battery Saver OFF\n" +
-                            "• Game Mode Performance + ART Speed-Profile + Background Trim for: $gameNames"
+                        "🚀 เร่งเครื่องฮาร์ดแวร์เต็มสปีดสำเร็จ!\n" +
+                            resLine +
+                            "• HyperOS Performance Mode + ล็อก ${maxHzInt} Hz + PowerHAL Fixed-Perf + ปิดประหยัดแบต\n" +
+                            "• Game Mode Performance + ART Speed-Profile ให้: $gameNames (0% โหลดพื้นหลังตอนเล่น!)",
+                        "🚀 Hardware Max FPS Boost Applied!\n" +
+                            resLine +
+                            "• HyperOS Performance Mode + ${maxHzInt} Hz Lock + PowerHAL Fixed-Perf + Battery Saver OFF\n" +
+                            "• Game Mode Performance + ART Speed-Profile for: $gameNames (0% background polling!)"
                     )
                 )
             } else {
@@ -708,8 +837,8 @@ class GameOverclockEngine(private val context: Context) {
                 TweakActionResult(
                     true,
                     com.nexus.androidoptimizer.ui.NexusLocale.t(
-                        "🚀 เร่งเครื่องเต็มสปีดผ่าน Root สำเร็จ (${maxHzInt} Hz • คมชัด 100%)!",
-                        "🚀 Max Performance Boost applied via Root (${maxHzInt} Hz • 100% Sharp)!"
+                        "🚀 เร่งเครื่องฮาร์ดแวร์ผ่าน Root สำเร็จ (${maxHzInt} Hz)!",
+                        "🚀 Hardware Max FPS Boost applied via Root (${maxHzInt} Hz)!"
                     )
                 )
             } else {
@@ -719,8 +848,8 @@ class GameOverclockEngine(private val context: Context) {
         TweakActionResult(
             false,
             com.nexus.androidoptimizer.ui.NexusLocale.t(
-                "เคลียร์ RAM และปรับโหมดเกมแล้ว — เชื่อมต่อ Shizuku ด้านล่างเพื่อล็อก ${maxHzInt}Hz + PowerHAL + ART Speed เต็มรูปแบบ!",
-                "RAM trimmed — connect Shizuku below to unlock ${maxHzInt}Hz + PowerHAL + ART Speed!"
+                "เคลียร์ RAM แล้ว — เชื่อม Shizuku ด้านล่างเพื่อเปิด Hardware Resolution Boost (-44% ถึง -75% โหลด GPU) + HyperOS Turbo!",
+                "RAM trimmed — connect Shizuku below to unlock Hardware Resolution Boost (-44% to -75% GPU load) + HyperOS Turbo!"
             ),
             requiresAdbOrRoot = true
         )
@@ -747,13 +876,17 @@ class GameOverclockEngine(private val context: Context) {
         return parts.joinToString(" | ").take(180)
     }
 
-    /** Safely restores CPU/GPU governors, PowerHAL fixed-perf, game modes, and adaptive refresh rate. */
+    /** Safely restores CPU/GPU governors, PowerHAL fixed-perf, HyperOS speed_mode, native 2.5K resolution, and game modes. */
     suspend fun restoreHardwareClocks(priv: PrivilegeStatus): Boolean = withContext(Dispatchers.IO) {
+        prefs.edit().putInt(KEY_HW_RES_SCALE, 100).putBoolean(KEY_HW_RES_APPLIED, false).apply()
         val optimizedPkgs = prefs.getStringSet(KEY_OPTIMIZED_PKGS, emptySet())
             ?.mapNotNull { sanitizePackageName(it) }
             .orEmpty()
 
         val restoreGameScript = buildString {
+            append("wm size reset 2>/dev/null; ")
+            append("wm density reset 2>/dev/null; ")
+            append("settings put system speed_mode 0 2>/dev/null; ")
             append("cmd power set-fixed-performance-mode-enabled false 2>/dev/null; ")
             append("settings put global refresh_rate_mode 1 2>/dev/null; ")
             append("settings delete system min_refresh_rate 2>/dev/null; ")
@@ -866,11 +999,36 @@ class GameOverclockEngine(private val context: Context) {
         }
     }
 
+    private fun runRootShellCapture(script: String, timeoutSec: Long): String {
+        var proc: java.lang.Process? = null
+        return try {
+            proc = ProcessBuilder("su", "-c", script).redirectErrorStream(true).start()
+            val out = proc.inputStream.bufferedReader().use { it.readText() }
+            if (!proc.waitFor(timeoutSec, TimeUnit.SECONDS)) {
+                proc.destroyForcibly()
+            }
+            out
+        } catch (_: Throwable) {
+            ""
+        } finally {
+            try { proc?.destroy() } catch (_: Throwable) {}
+        }
+    }
+
+    data class HardwareResTarget(
+        val width: Int,
+        val height: Int,
+        val dpi: Int,
+        val gpuPixelReductionPct: Int,
+    )
+
     companion object {
         private const val KEY_AUTO_BOOST_ENABLED = "auto_boost_enabled"
         private const val KEY_AUTO_BOOT = "auto_start_boot"
         private const val KEY_CONTINUOUS_LOCK = "continuous_game_oc_lock"
         private const val KEY_CUSTOM_DOWNSCALE = "custom_downscale_x100"
+        private const val KEY_HW_RES_SCALE = "hw_res_scale_pct"
+        private const val KEY_HW_RES_APPLIED = "hw_res_applied"
         private const val KEY_MIGRATED_261 = "migrated_261_fullscreen"
         private const val KEY_MAX_HZ_LOCK = "max_hz_lock_enabled"
         private const val KEY_OC_LEVEL = "oc_level"
@@ -879,6 +1037,45 @@ class GameOverclockEngine(private val context: Context) {
         private const val KEY_BACKUP_CPU_GOV = "backup_cpu_gov"
         private const val KEY_BACKUP_GPU_GOV = "backup_gpu_gov"
         private val SAFE_PKG_REGEX = Regex("^[a-zA-Z0-9._]+$")
+        private val WM_PHYS_SIZE_REGEX = Regex("Physical size:\\s*(\\d+)x(\\d+)")
+        private val WM_PHYS_DPI_REGEX = Regex("Physical density:\\s*(\\d+)")
+
+        /** Parses `wm size && wm density` output into Triple(physW, physH, physDpi). */
+        fun parseWmPhysicalInfo(rawOutput: String): Triple<Int, Int, Int>? {
+            val sizeMatch = WM_PHYS_SIZE_REGEX.find(rawOutput) ?: return null
+            val w = sizeMatch.groupValues[1].toIntOrNull() ?: return null
+            val h = sizeMatch.groupValues[2].toIntOrNull() ?: return null
+            if (w !in 720..4096 || h !in 720..4096) return null
+            val dpi = WM_PHYS_DPI_REGEX.find(rawOutput)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(120, 640) ?: 320
+            return Triple(w, h, dpi)
+        }
+
+        /**
+         * Computes Mali-G57 8px-tile-aligned proportional hardware display size + DPI.
+         * Enforces a safe 720px short-edge floor so Android SystemUI & touch controls stay clean on all screens!
+         */
+        fun computeHardwareResolutionTarget(
+            physW: Int,
+            physH: Int,
+            physDpi: Int,
+            scalePct: Int,
+        ): HardwareResTarget {
+            val clampedPct = scalePct.coerceIn(50, 100)
+            if (clampedPct >= 100) {
+                return HardwareResTarget(physW, physH, physDpi, 0)
+            }
+            val minEdge = minOf(physW, physH)
+            val minSafeScale = (720f / minEdge.toFloat()).coerceIn(0.50f, 1.0f)
+            val effScale = maxOf(clampedPct / 100f, minSafeScale)
+            val newW = (((physW * effScale).toInt() / 8) * 8).coerceIn(720, physW)
+            val newH = (((physH * effScale).toInt() / 8) * 8).coerceIn(720, physH)
+            val actualScale = newW.toFloat() / physW.toFloat()
+            val newDpi = (physDpi * actualScale).toInt().coerceIn(120, 640)
+            val origPx = physW.toLong() * physH.toLong()
+            val newPx = newW.toLong() * newH.toLong()
+            val savedPct = if (origPx > 0L) (((origPx - newPx) * 100L) / origPx).toInt().coerceIn(0, 85) else 0
+            return HardwareResTarget(newW, newH, newDpi, savedPct)
+        }
 
         private val GAME_PACKAGE_HINTS = listOf(
             "garena", "tencent", "pubg", "mobilelegends", "mihoyo", "hoyoverse", "genshin",

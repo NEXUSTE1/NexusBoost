@@ -1,9 +1,9 @@
 {
-  "version": "3.5.0",
-  "versionCode": 350,
-  "apkUrl": "https://raw.githubusercontent.com/NEXUSTE1/NexusBoost/main/releases/NexusBoost-v3.5.0-release.apk",
-  "sha256": "899766130726511e65047e35ac10673c9555c5a497b12cfd6e81b52aa812998d",
-  "sizeBytes": 769658,
-  "releasePageUrl": "https://github.com/NEXUSTE1/NexusBoost/releases/tag/v3.5.0",
-  "releaseNotes": "• Always-On Real-Time FrameGen v3.5 (ไม่มีตัดรอบเฟรมต่ำ!): ขับเคลื่อนด้วยฟังก์ชัน NX3 ใหม่ nx3FrameSlots สร้างเฟรมต่อเนื่อง 2×–6× จนเต็ม Hz หน้าจอแม้เกมวิ่ง 5–15 FPS (โหมด Auto 2–6× / 2× / 3×)\n• แก้บั๊ก GLSL ES 3.0 บน Mali-G57 + คมชัดพิเศษ: แก้ reversed smoothstep ทั้งหมดเป็น 1.0 - smoothstep(lo, hi, x), อัปเกรดทุกเชดเดอร์เป็น precision highp float, เพิ่มระยะตรวจจับหันกล้องกว้าง ±120px, เทคนิค Dominant-Frame Anti-Ghost Warp และ Luma-Clamped Micro-Sharpen ไร้ขอบสีเพี้ยน\n• เพิ่มระบบสลับภาษา ไทย ⇄ อังกฤษ (TH/EN) แบบเรียลไทม์ทั้งแอป (รวมแถบลอย HUD และแจ้งเตือน)\n• เพิ่มคู่มือสอนวิธีใช้งานแบบ Interactive (📖 คู่มือ / Guide) เช็กสถานะ Shizuku, ทึบ 100%, Overlay, Hz แบบสดๆ พร้อมแนวทางตั้งค่า Roblox & Minecraft\n• อัปเกรด Max Native Boost เพิ่ม ART speed-profile compile + am kill-all เร่ง FPS แท้ให้ลื่นขึ้นจริง!"
+  "version": "3.6.0",
+  "versionCode": 360,
+  "apkUrl": "https://raw.githubusercontent.com/NEXUSTE1/NexusBoost/main/releases/NexusBoost-v3.6.0-release.apk",
+  "sha256": "c588073279920f67a9a465889879feb4573ce53bfce7cf1bedf94b6cb86215fa",
+  "sizeBytes": 786744,
+  "releasePageUrl": "https://github.com/NEXUSTE1/NexusBoost/releases/tag/v3.6.0",
+  "releaseNotes": "• Hardware Display Resolution Scaler ผ่าน Shizuku/Root (100% / 75% -44% GPU / 62% -61% GPU / 50% -75% GPU): ลดภาระพิกเซลการ์ดจอ Mali-G57 MC2 บนจอ 2.5K ได้จริง เต็มจอ 100% ไร้บั๊กจอเล็กของ Roblox ดีเลย์ 0ms เพิ่ม FPS แท้ 1.5–2.5× พร้อมปุ่ม '🔄 คืนจอเดิม 100%' ในแอปและในแถบแจ้งเตือน\n• HyperOS Performance Mode (speed_mode 1) + ล็อก 90/120Hz + PowerHAL Fixed-Perf + Game Mode Performance + ART Speed-Profile\n• ปิดการดึงค่า dumpsys SurfaceFlinger ระหว่างเล่นเกม 100% เมื่อปิดแถบลอย HUD (0% โหลดพื้นหลัง ไร้กระตุกซ้ำ)\n• อัปเกรด FrameGen v3.6 เบากว่าเดิม 4×–6× ด้วย Mixed-Precision FP16 ALU + highp UV, ลดความละเอียดจับภาพเป็น 1280p/960p, เฟรมจริงใช้เพียง 1 fetch (ลบ 5-tap sharpen) และ Hierarchical Diamond Flow 48×30 พร้อมตั้งค่าเริ่มต้น 2×\n• จัดลำดับ UI ใหม่ให้ Hardware Max FPS Boost อยู่การ์ดบนสุด และอัปเดตคู่มือ ไทย/อังกฤษ (TH/EN) ครบทุกหน้า"
 }

@@ -331,27 +331,72 @@ class NexusEngineUnitTest {
     @Test
     fun maliBandwidthScalingPreservesEvenAspectRatio() {
         val (wFast, hFast) = com.nexus.androidoptimizer.framegen.NexusFrameGenRenderer.scaleForMaliBandwidth(2560, 1600, fastMode = true)
-        assertEquals(1440, wFast)
-        assertEquals(900, hFast)
+        assertEquals(960, wFast)
+        assertEquals(600, hFast)
         assertEquals(0, wFast % 2)
         assertEquals(0, hFast % 2)
 
         val (wSharp, hSharp) = com.nexus.androidoptimizer.framegen.NexusFrameGenRenderer.scaleForMaliBandwidth(2560, 1600, fastMode = false)
-        assertEquals(1920, wSharp)
-        assertEquals(1200, hSharp)
+        assertEquals(1280, wSharp)
+        assertEquals(800, hSharp)
         assertEquals(0, wSharp % 2)
         assertEquals(0, hSharp % 2)
 
         val (wPort, hPort) = com.nexus.androidoptimizer.framegen.NexusFrameGenRenderer.scaleForMaliBandwidth(1080, 2400, fastMode = true)
-        assertEquals(1440, hPort)
-        assertTrue(wPort in 646..650)
+        assertEquals(960, hPort)
+        assertTrue(wPort in 430..434)
         assertEquals(0, wPort % 2)
 
         // True P95 must NOT trigger false "ตกหนัก" on 1 single stale spike out of 40 smooth frames!
         val frames = LongArray(40) { if (it == 0) 65_000L else 18_500L }
         val p95 = com.nexus.androidoptimizer.framegen.NexusFrameGenRenderer.computeTrueP95Us(frames, 16_667L)
         assertEquals(18_500L, p95)
-        assertTrue(AppUpdater.compareVersions("3.5.0", "3.3.0") > 0)
+        assertTrue(AppUpdater.compareVersions("3.6.0", "3.5.0") > 0)
+    }
+
+    @Test
+    fun hardwareResolutionScalerComputesAlignedTileSizesAnd720pFloor() {
+        val rawWm = """
+            Physical size: 1600x2560
+            Override size: 1200x1920
+            Physical density: 280
+            Override density: 210
+        """.trimIndent()
+        val parsed = com.nexus.androidoptimizer.system.GameOverclockEngine.parseWmPhysicalInfo(rawWm)
+        assertEquals(Triple(1600, 2560, 280), parsed)
+
+        // Redmi Pad 2 (1600x2560, 280 DPI): 75% -> 1200x1920, 62% -> 992x1584, 50% -> 800x1280
+        val t75 = com.nexus.androidoptimizer.system.GameOverclockEngine.computeHardwareResolutionTarget(1600, 2560, 280, 75)
+        assertEquals(1200, t75.width)
+        assertEquals(1920, t75.height)
+        assertEquals(210, t75.dpi)
+        assertTrue(t75.gpuPixelReductionPct in 43..44)
+
+        val t62 = com.nexus.androidoptimizer.system.GameOverclockEngine.computeHardwareResolutionTarget(1600, 2560, 280, 62)
+        assertEquals(992, t62.width)
+        assertEquals(1584, t62.height)
+        assertEquals(0, t62.width % 8)
+        assertEquals(0, t62.height % 8)
+        assertTrue(t62.gpuPixelReductionPct in 60..62)
+
+        val t50 = com.nexus.androidoptimizer.system.GameOverclockEngine.computeHardwareResolutionTarget(1600, 2560, 280, 50)
+        assertEquals(800, t50.width)
+        assertEquals(1280, t50.height)
+        assertEquals(140, t50.dpi)
+        assertEquals(75, t50.gpuPixelReductionPct)
+
+        // Standard 1080x2400 phone at 50% MUST clamp safely to >= 720px short edge (never breaks SystemUI!)
+        val tPhone = com.nexus.androidoptimizer.system.GameOverclockEngine.computeHardwareResolutionTarget(1080, 2400, 420, 50)
+        assertTrue(minOf(tPhone.width, tPhone.height) >= 720)
+        assertEquals(0, tPhone.width % 8)
+        assertEquals(0, tPhone.height % 8)
+
+        // 100% preserves exact native physical values with 0% pixel reduction
+        val t100 = com.nexus.androidoptimizer.system.GameOverclockEngine.computeHardwareResolutionTarget(1600, 2560, 280, 100)
+        assertEquals(1600, t100.width)
+        assertEquals(2560, t100.height)
+        assertEquals(280, t100.dpi)
+        assertEquals(0, t100.gpuPixelReductionPct)
     }
 
     @Test

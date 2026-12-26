@@ -81,6 +81,17 @@ data class Nx3HardwareProbe(
     val cpuThrottleRatioX1000: Long,
 )
 
+data class FrameGenDecision(
+    val effectiveMultiplier: Int,     // 1=bypass, 2=2x, 3=3x
+    val targetOutputFps: Float,       // Expected smooth visual FPS clamped to display Hz
+    val flowScaleX100: Int,           // 12 (1/8 res) or 16 (1/6 res) adaptive Mali-G57 flow scale
+    val fpsDropLevel: Int,            // 0=smooth, 1=moderate drop, 2=severe drop
+    val nextDropStreak: Int,          // Hysteresis consecutive drop counter
+    val shouldBypass: Boolean,        // True on scene cut, thermal critical, or already at max Hz
+    val autoRecoverTrigger: Boolean,  // True when sustained/severe FPS drop needs immediate recovery
+    val interpStrengthPct: Int,       // 0..100 optical-flow warp weight (attenuates on fast cuts)
+)
+
 data class NativeBenchmarkResult(
     val allPassed: Boolean,
     val ringKopsPerSec: Long,
@@ -526,6 +537,90 @@ object NexusNative {
         outCtrl[3] = shouldTrim; outCtrl[4] = fixedPerf; outCtrl[5] = thermGuard
         outCtrl[6] = boostScore
         return boostScore
+    }
+
+    /**
+     * Real-time FrameGen pacing, Mali-G57 adaptive flow scaling, scene-cut bypass,
+     * and hysteresis FPS-drop detection powered by Nexus v3.2 (`nx3StepFrameGen`).
+     */
+    fun stepFrameGen(
+        realFps: Float,
+        targetHz: Float,
+        p95FrameUs: Long,
+        tempCelsius: Float,
+        psiAvg10X100: Long,
+        requestedMultiplier: Int,
+        sceneDiffX1000: Int,
+        prevDropStreak: Int,
+    ): FrameGenDecision {
+        val out = LongArray(8)
+        val rfpsX10 = (realFps * 10f).toLong().coerceIn(0L, 1440L)
+        val hzX10 = (targetHz * 10f).toLong().coerceIn(600L, 1440L)
+        val tempX10 = (tempCelsius * 10f).toLong().coerceIn(0L, 1000L)
+        val multReq = requestedMultiplier.toLong().coerceIn(1L, 3L)
+        val sceneDiff = sceneDiffX1000.toLong().coerceIn(0L, 1000L)
+        val prevStreak = prevDropStreak.toLong().coerceIn(0L, 20L)
+
+        if (Nx3Native.isLoaded) {
+            Nx3Native.nx3StepFrameGen(
+                rfpsX10, hzX10, p95FrameUs.coerceAtLeast(0L), tempX10,
+                psiAvg10X100, multReq, sceneDiff, prevStreak, out
+            )
+        } else {
+            fallbackStepFrameGen(
+                rfpsX10, hzX10, p95FrameUs.coerceAtLeast(0L), tempX10,
+                psiAvg10X100, multReq, sceneDiff, prevStreak, out
+            )
+        }
+        return FrameGenDecision(
+            effectiveMultiplier = out[0].toInt().coerceIn(1, 3),
+            targetOutputFps = (out[1].toFloat() / 10f).coerceIn(0f, 144f),
+            flowScaleX100 = out[2].toInt().coerceIn(12, 25),
+            fpsDropLevel = out[3].toInt().coerceIn(0, 2),
+            nextDropStreak = out[4].toInt().coerceIn(0, 20),
+            shouldBypass = out[5] == 1L,
+            autoRecoverTrigger = out[6] == 1L,
+            interpStrengthPct = out[7].toInt().coerceIn(0, 100),
+        )
+    }
+
+    private fun fallbackStepFrameGen(
+        realFpsX10: Long, targetHzX10: Long, p95FrameUs: Long, tempCx10: Long,
+        psiX100: Long, multReq: Long, sceneDiffX1000: Long, prevDropStreak: Long, outFg: LongArray
+    ): Long {
+        if (outFg.size < 8) return 0L
+        val hz = clamp(targetHzX10, 600L, 1440L)
+        val rfps = clamp(realFpsX10, 0L, 1440L)
+        val baseFps = if (hz < 600L) hz else 600L
+        val dropThr = (baseFps * 82L) / 100L
+        val sevThr = (baseFps * 58L) / 100L
+
+        var dropFlag = 0L
+        if (rfps > 0L && (rfps < dropThr || p95FrameUs >= 23000L)) dropFlag = 1L
+        if (rfps > 0L && (rfps < sevThr || p95FrameUs >= 33000L)) dropFlag = 2L
+
+        var streak = clamp(prevDropStreak, 0L, 20L)
+        streak = if (dropFlag >= 1L) (streak + 1L).coerceAtMost(20L) else (streak - 1L).coerceAtLeast(0L)
+
+        val recover = if (dropFlag == 2L || streak >= 2L || (dropFlag >= 1L && psiX100 >= 1200L)) 1L else 0L
+
+        var effMult = clamp(multReq, 1L, 3L)
+        var flowScale = 16L
+        if (tempCx10 >= 400L) flowScale = 12L
+        if (tempCx10 >= 445L && effMult > 2L) effMult = 2L
+
+        var bypass = 0L
+        var strength = 100L
+        if (sceneDiffX1000 >= 260L) { bypass = 1L; strength = 0L }
+        if (tempCx10 >= 465L) { bypass = 1L; effMult = 1L; strength = 0L }
+        if (rfps >= hz - 30L) { bypass = 1L; effMult = 1L; strength = 0L }
+        if (bypass == 0L && rfps in 1L..119L) strength = 45L
+        if (bypass == 0L && sceneDiffX1000 in 140L..259L) strength = 75L
+
+        val outFps = if (bypass == 1L) rfps else (rfps * effMult).coerceAtMost(hz)
+        outFg[0] = effMult; outFg[1] = outFps; outFg[2] = flowScale; outFg[3] = dropFlag
+        outFg[4] = streak; outFg[5] = bypass; outFg[6] = recover; outFg[7] = strength
+        return dropFlag
     }
 
     fun stepContinuousDaemon(

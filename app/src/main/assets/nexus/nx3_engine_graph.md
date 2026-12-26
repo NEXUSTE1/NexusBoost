@@ -1,7 +1,7 @@
 # NX3 Knowledge Graph Report: `nexus_boost_v3`
 
-- **Content Hash**: `5ddac08aefe42830`
-- **Graph Size**: 15 nodes, 21 edges (`100% EXTRACTED`)
+- **Content Hash**: `908ed459b6f95dd6`
+- **Graph Size**: 16 nodes, 22 edges (`100% EXTRACTED`)
 - **Static Proofs**: BCE safe=0, certified parallel loops=0
 
 ## Functions & Signatures
@@ -13,6 +13,7 @@
 | `nx3StepDaemon` | `(oc_level:i64, continuous_lock:i64, detected_game:i64, mem_pressure:i64, avail_mb:i64, psi_x100:i64, temp_cx10:i64, frame_smoothness:i64, elapsed_sweep_ms:i64, elapsed_clock_ms:i64, out_cmd:[i64])->i64` | yes | `WRITE_MEM` |
 | `nx3SchedBoost` | `(nice_val:i64)->i64` | yes | `SYS_IO` |
 | `nx3SelfBenchmark` | `(iters:i64, out_bench:[i64])->i64` | yes | `ALLOC, READ_MEM, SYS_IO, WRITE_MEM` |
+| `nx3StepFrameGen` | `(real_fps_x10:i64, target_hz_x10:i64, p95_frame_us:i64, temp_c_x10:i64, psi_x100:i64, mult_req:i64, scene_diff_x1000:i64, prev_drop_streak:i64, out_fg:[i64])->i64` | yes | `WRITE_MEM` |
 | `main` | `()->void` | no | `ALLOC, READ_MEM, SYS_IO` |
 
 ## Dependency Edges (`EXTRACTED`)

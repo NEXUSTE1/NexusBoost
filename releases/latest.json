@@ -1,9 +1,9 @@
 {
-  "version": "3.0.0",
-  "versionCode": 300,
-  "apkUrl": "https://raw.githubusercontent.com/NEXUSTE1/NexusBoost/main/releases/NexusBoost-v3.0.0-release.apk",
-  "sha256": "13bed0a81a12ae53bd4d53905dd93f700e1b15e5e83af123d960174da1290f31",
-  "sizeBytes": 697866,
-  "releasePageUrl": "https://github.com/NEXUSTE1/NexusBoost/releases/tag/v3.0.0",
-  "releaseNotes": "• ยกเครื่องเอนจินแกนกลางเป็น Nexus v3.1 (NX3) Machine-First Binary IR (nexus_boost_v3.nx3b ขนาด 7,442 B) คอมไพล์เป็น libnexus_nx3.so ครบ 4 ABI (arm64-v8a NEON, armeabi-v7a, x86_64, x86) แบบ 16KB page-aligned สำหรับ Android 15/16\n• อ่านฮาร์ดแวร์ครบ 12 ค่า (/proc/meminfo, Linux PSI /proc/pressure/memory, อุณหภูมิ SoC, ความถี่ทุกคอร์) ใน 1 JNI call แบบ Zero-Alloc (~0.21 ms, เร็วกว่า JVM 6.28x, ไม่สร้างขยะ GC)\n• วิเคราะห์เฟรมเรต/jank/jitter ด้วย ARM64 NEON / AVX2 SIMD (frame_stats_simd เร็วกว่า JVM 4.89x และเร็วกว่า C -O3 4.13x)\n• Daemon คุมความร้อน + แรงดันหน่วยความจำ PSI แบบ Closed-Loop พร้อมแท็บ Self-Benchmark จริงแบบ anti-DCE ในหน้า Nexus Engine"
+  "version": "3.1.0",
+  "versionCode": 310,
+  "apkUrl": "https://raw.githubusercontent.com/NEXUSTE1/NexusBoost/main/releases/NexusBoost-v3.1.0-release.apk",
+  "sha256": "87cf104984065f598c2b2309d58debaa69273540ac07a09222f2b1ae8ab3d0c3",
+  "sizeBytes": 733876,
+  "releasePageUrl": "https://github.com/NEXUSTE1/NexusBoost/releases/tag/v3.1.0",
+  "releaseNotes": "• เพิ่มระบบ Nexus Real-Time Frame Generation (NX3-FG 2× / 3×) สร้างเฟรมแทรกเรียลไทม์ด้วย OpenGL ES 3.0 FP16 Optical Flow บน GPU Mali-G57 + Bidirectional Warping + กันภาพซ้อน HUD/ปุ่มเกม (ไม่ต้อง Root / ไม่ต้องใช้ DLL)\n• แก้ระบบตรวจจับ FPS ตกบน Android 16 / HyperOS 3 ให้จับได้จริงทั้งตอนเปิดและปิด FrameGen (สแกนทุก BLAST layer + กรอง sentinel INT64_MAX + fallback gfxinfo framestats + ตรวจจับเกมหน้าจอตรงผ่าน Shizuku ไม่ต้องง้อ Usage Access) พร้อมสั่งกู้คืน RAM & PowerHAL ทันทีเมื่อ FPS ตก\n• เพิ่มแถบลอย Floating FPS & Drop Monitor HUD แสดง REAL → GEN FPS, อุณหภูมิ, แจ้งเตือนเฟรมตก และปุ่ม ✕ หยุดใน 1 แตะ\n• รองรับ Touch Passthrough อัตโนมัติ (Safe 78% ไม่ต้องเปิด Accessibility) และตัวเลือกเสริม Accessibility Overlay โหมดทึบแสง 100%"
 }

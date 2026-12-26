@@ -10,6 +10,160 @@
         android:layout_height="wrap_content"
         android:orientation="vertical">
 
+        <!-- NEXUS v3.2 REAL-TIME OPTICAL-FLOW FRAMEGEN + FPS DROP DETECTOR CARD -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="14dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="⚡ Nexus Real-Time Frame Gen (NX3-FG) &amp; จับ FPS ตก"
+                android:textColor="@color/nexus_cyan"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvFrameGenStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="● ปิด FrameGen อยู่ • พร้อมแทรกเฟรม 2×/3× ด้วย Mali GLES 3.0 Optical Flow"
+                android:textColor="@color/nexus_emerald"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:lineSpacingExtra="2dp"
+                android:text="สร้างเฟรมแทรกเรียลไทม์ด้วย OpenGL ES 3.0 FP16 Optical Flow (ไม่ต้อง Root / ไม่ต้องใช้ DLL) พร้อมจับอาการ FPS ตกและกู้เฟรมอัตโนมัติ\n*สำคัญ: ตอนกดเริ่ม ให้เลือก 'แอปเดียว (A single app)' → เลือกเกม (เช่น Roblox) เพื่อไม่ให้ภาพซ้อนทับกัน (หมายเหตุ: FrameGen แบบจับภาพมีดีเลย์ภาพเพิ่ม ~30–60ms ตามข้อจำกัด Android Non-Root)"
+                android:textColor="@color/nexus_text_secondary"
+                android:textSize="11sp" />
+
+            <!-- Multiplier & Flow Speed Chips -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/chipFg2x"
+                    android:layout_width="0dp"
+                    android:layout_height="34dp"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_chip"
+                    android:gravity="center"
+                    android:text="2× แนะนำ (60/90)"
+                    android:textColor="@color/nexus_text_primary"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/chipFg3x"
+                    android:layout_width="0dp"
+                    android:layout_height="34dp"
+                    android:layout_marginHorizontal="3dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_chip"
+                    android:gravity="center"
+                    android:text="3× สูงสุด (90/120)"
+                    android:textColor="@color/nexus_text_primary"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/chipFlowFast"
+                    android:layout_width="0dp"
+                    android:layout_height="34dp"
+                    android:layout_marginHorizontal="3dp"
+                    android:layout_weight="0.9"
+                    android:background="@drawable/bg_chip"
+                    android:gravity="center"
+                    android:text="Mali เร็วสุด"
+                    android:textColor="@color/nexus_text_primary"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/chipFlowBalanced"
+                    android:layout_width="0dp"
+                    android:layout_height="34dp"
+                    android:layout_marginStart="4dp"
+                    android:layout_weight="0.85"
+                    android:background="@drawable/bg_chip"
+                    android:gravity="center"
+                    android:text="คมชัด"
+                    android:textColor="@color/nexus_text_primary"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvFrameGenMetrics"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_code_box"
+                android:fontFamily="monospace"
+                android:padding="10dp"
+                android:text="Real FPS: -- | Gen FPS: -- | FPS Drops: 0\nOverlay Mode: Safe Touch Passthrough (Auto 78%)"
+                android:textColor="@color/nexus_cyan"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/btnToggleFrameGen"
+                android:layout_width="match_parent"
+                android:layout_height="46dp"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_btn_emerald"
+                android:text="⚡ เปิด Frame Gen เรียลไทม์ + จับ FPS ตก"
+                android:textAllCaps="false"
+                android:textColor="@color/nexus_on_emerald"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnToggleFloatingHud"
+                    android:layout_width="0dp"
+                    android:layout_height="38dp"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1.15"
+                    android:background="@drawable/bg_btn_outline"
+                    android:text="📊 แถบลอยวัด FPS &amp; เฟรมตก"
+                    android:textAllCaps="false"
+                    android:textColor="@color/nexus_cyan"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btnEnableFullOpacityA11y"
+                    android:layout_width="0dp"
+                    android:layout_height="38dp"
+                    android:layout_marginStart="4dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_btn_outline"
+                    android:text="🔓 โหมดทึบ 100% (เสริม)"
+                    android:textAllCaps="false"
+                    android:textColor="@color/nexus_amber"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+
         <!-- SHIZUKU 1-TAP NON-ROOT REAL GAME OC CARD -->
         <LinearLayout
             android:layout_width="match_parent"

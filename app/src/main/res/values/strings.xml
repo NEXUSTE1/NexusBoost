@@ -5,4 +5,6 @@
     <string name="nav_apps">เกม OC</string>
     <string name="nav_tweaks">แอป &amp; OS</string>
     <string name="nav_engine">อัปเดต/Engine</string>
+    <string name="framegen_a11y_label">Nexus FrameGen Touch Passthrough</string>
+    <string name="framegen_a11y_description">ตัวเลือกเสริมสำหรับแสดงภาพ FrameGen แบบทึบแสง 100% โดยให้การแตะหน้าจอทะลุไปยังเกมได้สมบูรณ์ (ไม่อ่านข้อมูลหน้าจอหรือข้อความใดๆ)</string>
 </resources>

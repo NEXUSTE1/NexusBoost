@@ -4,6 +4,9 @@ import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.nexus.androidoptimizer.framegen.FrameGenLiveState
+import com.nexus.androidoptimizer.framegen.FrameGenStateHolder
+import com.nexus.androidoptimizer.framegen.NexusFrameGenService
 import com.nexus.androidoptimizer.nexus.FrameAnalysis
 import com.nexus.androidoptimizer.nexus.GameOverclockPlan
 import com.nexus.androidoptimizer.nexus.MemoryPressureResult
@@ -56,6 +59,10 @@ data class OptimizerUiState(
     val continuousGameOcLock: Boolean = true,
     val autoStartOnBoot: Boolean = true,
     val autoBoostLive: AutoBoostLiveStatus = AutoBoostLiveStatus(),
+    val frameGenLive: FrameGenLiveState = FrameGenLiveState(),
+    val frameGenMultiplier: Int = 2,
+    val frameGenFastFlow: Boolean = true,
+    val floatingHudEnabled: Boolean = false,
     val selectedOcTier: OverclockTier = OverclockTier.OVERCLOCK,
     val customDownscaleX100: Int = 0, // 0 = NX2 Auto, else 70/75/85/100
     val shizukuStatus: ShizukuStatus = ShizukuStatus.NOT_INSTALLED,
@@ -99,6 +106,9 @@ class OptimizerViewModel(application: Application) : AndroidViewModel(applicatio
             autoBoostEnabled = ocEngine.isAutoBoostEnabled(),
             continuousGameOcLock = ocEngine.isContinuousGameOcLock(),
             autoStartOnBoot = ocEngine.isAutoStartOnBoot(),
+            frameGenMultiplier = FrameGenStateHolder.getPreferredMultiplier(application),
+            frameGenFastFlow = FrameGenStateHolder.isFastFlowMode(application),
+            floatingHudEnabled = FrameGenStateHolder.isFloatingHudEnabled(application),
             selectedOcTier = ocEngine.getOverclockTier(),
             customDownscaleX100 = ocEngine.getCustomDownscaleX100(),
             shizukuStatus = ShizukuBridge.status.value,
@@ -124,6 +134,16 @@ class OptimizerViewModel(application: Application) : AndroidViewModel(applicatio
             }
         }
         viewModelScope.launch {
+            FrameGenStateHolder.liveState.collect { fg ->
+                _uiState.update {
+                    it.copy(
+                        frameGenLive = fg,
+                        floatingHudEnabled = FrameGenStateHolder.isFloatingHudEnabled(getApplication()),
+                    )
+                }
+            }
+        }
+        viewModelScope.launch {
             ShizukuBridge.status.collect { st ->
                 _uiState.update { it.copy(shizukuStatus = st) }
                 refreshPrivileges()
@@ -140,6 +160,35 @@ class OptimizerViewModel(application: Application) : AndroidViewModel(applicatio
                 NexusAutoBoostService.start(application)
             } catch (_: Throwable) {
             }
+        }
+    }
+
+    fun selectFrameGenMultiplier(mult: Int) {
+        val safe = mult.coerceIn(2, 3)
+        val app = getApplication<Application>()
+        FrameGenStateHolder.setPreferredMultiplier(app, safe)
+        _uiState.update { it.copy(frameGenMultiplier = safe) }
+        NexusFrameGenService.updateLiveOptions(app, safe, _uiState.value.frameGenFastFlow)
+    }
+
+    fun selectFrameGenFastFlow(fast: Boolean) {
+        val app = getApplication<Application>()
+        FrameGenStateHolder.setFastFlowMode(app, fast)
+        _uiState.update { it.copy(frameGenFastFlow = fast) }
+        NexusFrameGenService.updateLiveOptions(app, _uiState.value.frameGenMultiplier, fast)
+    }
+
+    fun setFloatingHudEnabled(enabled: Boolean) {
+        val app = getApplication<Application>()
+        FrameGenStateHolder.setFloatingHudEnabled(app, enabled)
+        _uiState.update { it.copy(floatingHudEnabled = enabled) }
+        if (enabled) {
+            if (!NexusAutoBoostService.liveStatus.value.running) {
+                try { NexusAutoBoostService.start(app) } catch (_: Throwable) {}
+            }
+            NexusFrameGenService.startFloatingHudOnly(app)
+        } else {
+            NexusFrameGenService.stopAll(app)
         }
     }
 

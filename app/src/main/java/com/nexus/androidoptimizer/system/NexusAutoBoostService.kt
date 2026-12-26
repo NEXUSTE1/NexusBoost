@@ -13,6 +13,7 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.nexus.androidoptimizer.MainActivity
 import com.nexus.androidoptimizer.R
+import com.nexus.androidoptimizer.framegen.FrameGenStateHolder
 import com.nexus.androidoptimizer.nexus.NexusNative
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +34,10 @@ data class AutoBoostLiveStatus(
     val shizukuActive: Boolean = false,
     val activeGamePkg: String? = null,
     val realGameFps: Float? = null,
+    val generatedFps: Float? = null,
+    val fpsSource: String = "",
+    val fpsDropLevel: Int = 0, // 0=smooth, 1=drop, 2=severe drop
+    val fpsDropCount: Int = 0,
     val lastActionTh: String = "ปิดการทำงานอัตโนมัติ",
     val boostCyclesCompleted: Int = 0,
     val totalRamFreedMb: Long = 0L,
@@ -41,13 +46,11 @@ data class AutoBoostLiveStatus(
 )
 
 /**
- * Persistent Foreground Service driven on every tick by Nexus NX2 (`continuous_oc_daemon.nx2`
- * and `surfaceflinger_fps.nx2` compiled into `libnexus_opt.so`).
+ * Persistent Foreground Service driven by Nexus v3.2 (`nexus_boost_v3.nx3b` -> `libnexus_nx3.so`).
  *
- * Works CONTINUOUSLY in Roblox & all games EVEN WITHOUT Usage Access (bypassing Android 13-16
- * Restricted Settings block) when Continuous Game OC Lock is enabled (default ON!).
- * When Shizuku is connected, enforces real Android 12-16 PowerHAL Fixed-Performance + Game Mode
- * + GPU Downscale and reads real SurfaceFlinger Game FPS continuously!
+ * Monitors RAM, Linux PSI, thermal headroom, AND real-time Game FPS drops (via FrameGen capture stream
+ * when active, or upgraded Android 16 multi-layer SurfaceFlinger + gfxinfo framestats via Shizuku).
+ * Triggers reactive RAM/PowerHAL recovery immediately on sustained FPS drops!
  */
 class NexusAutoBoostService : Service() {
 
@@ -61,8 +64,16 @@ class NexusAutoBoostService : Service() {
     private var lastAppliedGamePkg: String? = null
     private var lastSweepMs: Long = 0L
     private var lastClockMs: Long = 0L
+    private var lastFpsPollMs: Long = 0L
+    private var lastDropRecoverMs: Long = 0L
     private var boostCycles: Int = 0
     private var totalRamFreedMb: Long = 0L
+    private var fpsDropStreak: Int = 0
+    private var fpsDropCount: Int = 0
+    private var cachedRealFps: Float? = null
+    private var cachedFpsSource: String = ""
+    private var cachedFrameScore: Int = 90
+    private var cachedP95Us: Long = 16_667L
 
     override fun onCreate() {
         super.onCreate()
@@ -82,16 +93,16 @@ class NexusAutoBoostService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_BOOST_NOW -> {
-                // Force immediate sweep on next tick without blocking UI
                 lastSweepMs = 0L
                 lastClockMs = 0L
+                lastFpsPollMs = 0L
             }
         }
 
         ocEngine.setAutoBoostEnabled(true)
         val notif = buildNotification(
-            "Nexus v3.1 (NX3) Optimizer เปิดทำงาน",
-            "กำลังรัน Nexus v3.1 Native NEON Daemon คุม RAM, PSI และความร้อนอัตโนมัติ"
+            "Nexus v3.2 (NX3) Optimizer เปิดทำงาน",
+            "กำลังรัน Nexus v3.2 Native Daemon ตรวจจับ FPS ตก, RAM, PSI และความร้อนอัตโนมัติ"
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
@@ -109,7 +120,7 @@ class NexusAutoBoostService : Service() {
             running = true,
             continuousGameOcActive = ocEngine.isContinuousGameOcLock(),
             shizukuActive = ShizukuBridge.isReady(),
-            lastActionTh = "เริ่มทำงานต่อเนื่องแล้ว (Nexus v3.1 NX3 Native Daemon)"
+            lastActionTh = "เริ่มทำงานต่อเนื่องแล้ว (Nexus v3.2 NX3 Native + FPS Drop Watch)"
         )
 
         monitorJob = serviceScope.launch {
@@ -126,17 +137,66 @@ class NexusAutoBoostService : Service() {
                     )
                     val availMb = snap.availRamKb / 1024L
                     val continuousLock = ocEngine.isContinuousGameOcLock()
-                    val fgPkg = ocEngine.detectForegroundPackage()
-                    val detectedGame = fgPkg != null && ocEngine.isKnownGamePackage(fgPkg)
-                    val tier = ocEngine.getOverclockTier()
-                    val effectiveTier = if (tier == OverclockTier.OFF && continuousLock) OverclockTier.OVERCLOCK else tier
                     val priv = optimizerEngine.checkPrivileges()
                     val shizukuReady = priv.hasShizukuAccess
+
+                    // Detect foreground app via UsageStats OR Shizuku direct activity dump (no Usage Access needed!)
+                    val fgPkg = ocEngine.detectForegroundPackage()
+                        ?: if (shizukuReady && (now - lastFpsPollMs >= 2500L)) ShizukuBridge.detectForegroundPackageViaShizuku() else lastAppliedGamePkg
+                    val detectedGame = fgPkg != null && fgPkg != packageName && ocEngine.isKnownGamePackage(fgPkg)
+                    val tier = ocEngine.getOverclockTier()
+                    val effectiveTier = if (tier == OverclockTier.OFF && continuousLock) OverclockTier.OVERCLOCK else tier
+
+                    // Real-Time FPS & Drop Detection:
+                    // 1) FrameGen live capture stream (0 Shizuku overhead, exact real-time timestamps)
+                    // 2) Upgraded Shizuku Android 16 multi-layer SurfaceFlinger + gfxinfo framestats (every 2.5s)
+                    val fgState = FrameGenStateHolder.liveState.value
+                    var genFps: Float? = null
+                    if (fgState.active && fgState.realFps > 0.5f) {
+                        cachedRealFps = fgState.realFps
+                        genFps = fgState.generatedFps
+                        cachedP95Us = fgState.p95FrameUs
+                        cachedFpsSource = "NX3-FG"
+                        cachedFrameScore = ((fgState.realFps / snap.displayRefreshHz.coerceAtLeast(60f)) * 100f).toInt().coerceIn(20, 100)
+                    } else if (shizukuReady && (now - lastFpsPollMs >= 2500L)) {
+                        lastFpsPollMs = now
+                        val sfSample = ShizukuBridge.sampleRealSurfaceFlingerTimestamps(if (detectedGame) fgPkg else null)
+                        if (sfSample != null && sfSample.timestampsNs.size >= 3) {
+                            val analyzed = NexusNative.analyzeSurfaceFlingerFps(sfSample.timestampsNs, snap.frameBudgetUs)
+                            if (analyzed.validIntervals >= 2L && analyzed.realFps > 1f) {
+                                cachedRealFps = analyzed.realFps
+                                cachedP95Us = analyzed.worstSpikeUs.coerceAtLeast(analyzed.avgFrameUs)
+                                cachedFrameScore = analyzed.gameSmoothnessScore
+                                cachedFpsSource = if (sfSample.layerName.endsWith("[GFX]")) "GFXINFO" else "SF-HW"
+                            }
+                        }
+                    }
+
+                    // Run Nexus v3.2 native FPS-drop hysteresis detector (`nx3StepFrameGen`)
+                    val dropDecision = if ((cachedRealFps ?: 0f) > 1f) {
+                        NexusNative.stepFrameGen(
+                            realFps = cachedRealFps ?: 0f,
+                            targetHz = snap.maxSupportedRefreshHz.coerceAtLeast(60f),
+                            p95FrameUs = cachedP95Us,
+                            tempCelsius = snap.tempCelsius,
+                            psiAvg10X100 = psiX100,
+                            requestedMultiplier = fgState.multiplier,
+                            sceneDiffX1000 = 0,
+                            prevDropStreak = fpsDropStreak,
+                        )
+                    } else null
+
+                    if (dropDecision != null) {
+                        if (dropDecision.fpsDropLevel >= 1 && fpsDropStreak == 0) {
+                            fpsDropCount++
+                        }
+                        fpsDropStreak = dropDecision.nextDropStreak
+                    }
 
                     val elapsedSweep = if (lastSweepMs == 0L) 120_000L else (now - lastSweepMs)
                     val elapsedClock = if (lastClockMs == 0L) 300_000L else (now - lastClockMs)
 
-                    // Native Nexus v3.1 (NX3) Zero-Overhead PSI+Thermal Daemon (nexus_boost_v3.nx3b)
+                    // Native Nexus v3.2 (NX3) Zero-Overhead PSI+Thermal Daemon (nexus_boost_v3.nx3b)
                     val decision = NexusNative.stepContinuousDaemon(
                         ocLevel = effectiveTier.level,
                         continuousLock = continuousLock,
@@ -147,56 +207,84 @@ class NexusAutoBoostService : Service() {
                         elapsedSweepMs = elapsedSweep,
                         elapsedClockMs = elapsedClock,
                         psiAvg10X100 = psiX100,
+                        frameSmoothness = cachedFrameScore,
                     )
-                    sleepMs = decision.nextTickMs
+                    // Faster 2.5s watch cadence when Shizuku/FrameGen/HUD is monitoring live FPS drops
+                    sleepMs = if (shizukuReady || fgState.active || FrameGenStateHolder.isFloatingHudEnabled(this@NexusAutoBoostService)) {
+                        decision.nextTickMs.coerceAtMost(2500L)
+                    } else {
+                        decision.nextTickMs
+                    }
 
                     val activeGamePkg = if (detectedGame) fgPkg else null
                     val gameModeActive = decision.activeMode == 2 || decision.activeMode == 3
+                    val dropLevel = dropDecision?.fpsDropLevel ?: 0
 
                     var statusLine = buildString {
-                        append(
-                            when {
-                                decision.activeMode == 3 -> "NX3 Thermal Guard"
-                                shizukuReady && continuousLock -> "NX3 Zero-Lag Shizuku"
-                                continuousLock -> "NX3 Zero-Lag Auto"
-                                else -> "NX3 Auto Guard"
+                        if (cachedRealFps != null) {
+                            if (genFps != null && genFps > (cachedRealFps!! + 3f)) {
+                                append(String.format(Locale.US, "FG %.0f→%.0f FPS", cachedRealFps!!, genFps))
+                            } else {
+                                append(String.format(Locale.US, "FPS %.0f (%s)", cachedRealFps!!, cachedFpsSource))
                             }
-                        )
-                        append(" • RAM ว่าง ${availMb}MB (${mem.ramUsedPct}%) • ${String.format(Locale.US, "%.1f°C", snap.tempCelsius)}")
+                            if (dropLevel >= 2) append(" ⚠️ตกหนัก!")
+                            else if (dropLevel == 1) append(" ⚠️เฟรมตก")
+                            append(" • ")
+                        } else {
+                            append(
+                                when {
+                                    decision.activeMode == 3 -> "NX3 Thermal Guard • "
+                                    shizukuReady && continuousLock -> "NX3 Shizuku Watch • "
+                                    continuousLock -> "NX3 Auto Watch • "
+                                    else -> "NX3 Guard • "
+                                }
+                            )
+                        }
+                        append("RAM ${availMb}MB • ${String.format(Locale.US, "%.1f°C", snap.tempCelsius)}")
                         if (snap.psiMemAvg10Pct >= 0f) {
                             append(String.format(Locale.US, " • PSI %.1f%%", snap.psiMemAvg10Pct))
                         }
                     }
 
-                    // 1. RAM sweep ONLY when memory is genuinely low (<650MB or high pressure) or game just launched
-                    if (decision.doRamSweep || (detectedGame && fgPkg != lastAppliedGamePkg)) {
+                    // Reactive FPS Drop Auto-Recovery (cooldown 15s so it never causes stutter!)
+                    val triggerDropRecovery = (dropDecision?.autoRecoverTrigger == true) && (now - lastDropRecoverMs >= 15_000L)
+
+                    // 1. RAM sweep on low memory, game launch, OR sustained real FPS drop!
+                    if (decision.doRamSweep || triggerDropRecovery || (detectedGame && fgPkg != lastAppliedGamePkg)) {
                         lastSweepMs = now
+                        if (triggerDropRecovery) lastDropRecoverMs = now
                         val rep = optimizerEngine.runSmartBoost(
                             mode = if (gameModeActive) PerformanceMode.GAME else optimizerEngine.getSelectedMode(),
                             protectPkg = activeGamePkg
                         )
                         boostCycles++
                         totalRamFreedMb += rep.ramFreedMb
-                        statusLine = "⚡ RAM Guard #$boostCycles: ว่าง ${rep.ramAfterAvailMb}MB (+${rep.ramFreedMb}MB)"
+                        statusLine = if (triggerDropRecovery && cachedRealFps != null) {
+                            "⚡ จับ FPS ตก (${cachedRealFps!!.toInt()} FPS) → กู้คืน RAM +${rep.ramFreedMb}MB แล้ว!"
+                        } else {
+                            "⚡ RAM Guard #$boostCycles: ว่าง ${rep.ramAfterAvailMb}MB (+${rep.ramFreedMb}MB)"
+                        }
                     }
 
-                    // 2. Apply PowerHAL + Max Hz lock ONCE at start & refresh gently every 3 min (zero CPU lag!)
-                    if (decision.doClockEnforce || (detectedGame && fgPkg != lastAppliedGamePkg)) {
+                    // 2. Apply PowerHAL + Max Hz lock on start, refresh, or FPS-drop recovery
+                    if (decision.doClockEnforce || triggerDropRecovery || (detectedGame && fgPkg != lastAppliedGamePkg)) {
                         lastClockMs = now
                         lastAppliedGamePkg = activeGamePkg
                         val plan = NexusNative.computeGameOverclock(
                             ocLevel = effectiveTier.level,
                             inGame = gameModeActive,
-                            frameScore = 85,
+                            frameScore = cachedFrameScore,
                             memPressure = mem.compositePressure,
                             tempCx10 = (snap.tempCelsius * 10f).toInt(),
                             batteryPct = snap.batteryPct,
                         )
                         val ocRes = ocEngine.applyOverclockPlan(plan, activeGamePkg, snap.maxSupportedRefreshHz, priv)
-                        if (ocRes.appliedKernelLevel) {
-                            statusLine = "🔥 Kernel OC (Zero-Lag): CPU ${decision.targetCpuFloorPct}% • ${String.format(Locale.US, "%.1f°C", snap.tempCelsius)}"
+                        if (triggerDropRecovery && ocRes.appliedShizukuGameOc) {
+                            statusLine = "⚡ จับ FPS ตก (${cachedRealFps?.toInt() ?: 0} FPS) → Re-lock PowerHAL & RAM แล้ว!"
+                        } else if (ocRes.appliedKernelLevel) {
+                            statusLine = "🔥 Kernel OC: CPU ${decision.targetCpuFloorPct}% • ${String.format(Locale.US, "%.1f°C", snap.tempCelsius)}"
                         } else if (ocRes.appliedShizukuGameOc) {
-                            statusLine = "⚡ Shizuku OC ล็อกแล้ว (${snap.maxSupportedRefreshHz.toInt()}Hz • ไม่แย่ง CPU เกม)"
+                            statusLine = "⚡ Shizuku OC ล็อกแล้ว (${snap.maxSupportedRefreshHz.toInt()}Hz • ตรวจ FPS ตกเปิดอยู่)"
                         }
                     } else if (!gameModeActive && lastAppliedGamePkg != null) {
                         lastAppliedGamePkg = null
@@ -209,7 +297,11 @@ class NexusAutoBoostService : Service() {
                         continuousGameOcActive = gameModeActive,
                         shizukuActive = shizukuReady,
                         activeGamePkg = activeGamePkg,
-                        realGameFps = null,
+                        realGameFps = cachedRealFps,
+                        generatedFps = genFps,
+                        fpsSource = cachedFpsSource,
+                        fpsDropLevel = dropLevel,
+                        fpsDropCount = fpsDropCount,
                         lastActionTh = statusLine,
                         boostCyclesCompleted = boostCycles,
                         totalRamFreedMb = totalRamFreedMb,
@@ -218,9 +310,11 @@ class NexusAutoBoostService : Service() {
                     )
 
                     val notifTitle = when {
+                        dropLevel >= 2 && cachedRealFps != null -> "⚠️ FPS ตก (${cachedRealFps!!.toInt()} FPS) — Nexus กำลังกู้เฟรม"
+                        fgState.active && cachedRealFps != null -> String.format(Locale.US, "⚡ Nexus FrameGen %.0f→%.0f FPS", cachedRealFps!!, genFps ?: cachedRealFps!!)
                         decision.activeMode == 3 -> "Nexus Thermal Guard (${String.format(Locale.US, "%.1f°C", snap.tempCelsius)})"
-                        shizukuReady && decision.activeMode == 2 -> "Nexus Zero-Lag Shizuku OC (${snap.maxSupportedRefreshHz.toInt()}Hz)"
-                        decision.activeMode == 2 -> "Nexus Zero-Lag Game OC (${effectiveTier.labelTh})"
+                        shizukuReady && decision.activeMode == 2 -> "Nexus v3.2 Shizuku OC (${snap.maxSupportedRefreshHz.toInt()}Hz)"
+                        decision.activeMode == 2 -> "Nexus v3.2 Game OC (${effectiveTier.labelTh})"
                         else -> "Nexus Auto-Boost เปิดทำงาน"
                     }
                     updateNotification(notifTitle, statusLine)

@@ -250,8 +250,27 @@ object ShizukuBridge {
     }
 
     /**
-     * Single-roundtrip SurfaceFlinger real hardware frame timestamp sampler!
-     * Finds the active game SurfaceView/BLAST layer and dumps `--latency` in ONE fast shell call.
+     * Detects the REAL current foreground package via Shizuku without needing Usage Access
+     * (bypasses Android 13-16 Restricted Settings completely on HyperOS 3!).
+     */
+    suspend fun detectForegroundPackageViaShizuku(): String? = withContext(Dispatchers.IO) {
+        if (!isReady()) return@withContext null
+        val cmd = "dumpsys activity activities 2>/dev/null | grep -E 'topResumedActivity|mResumedActivity|ResumedActivity' | head -n 3"
+        val res = execShell(cmd, timeoutSec = 2)
+        if (!res.success || res.output.isBlank()) return@withContext null
+        val match = RESUMED_PKG_REGEX.find(res.output) ?: return@withContext null
+        val pkg = match.groupValues[1]
+        if (SAFE_PKG_REGEX.matches(pkg)) pkg else null
+    }
+
+    /**
+     * Multi-source Android 14-16 real hardware frame timestamp sampler in ONE shell roundtrip!
+     * Fixes HyperOS 3 / Android 16 issues:
+     * 1. Excludes inactive `Background for` / `Bounds for` BLAST sub-layers that return 0 timestamps.
+     * 2. Scans ALL candidate BLAST/SurfaceView layers for the target game and picks the first active one.
+     * 3. Filters out SurfaceFlinger's INT64_MAX (`9223372036854775807`) unpresented-frame sentinel!
+     * 4. Falls back automatically to `dumpsys gfxinfo <pkg> framestats` (HWUI/mixed games) if SurfaceFlinger
+     *    returns empty on Android 16!
      */
     suspend fun sampleRealSurfaceFlingerTimestamps(targetGamePkg: String?): SurfaceFlingerSample? = withContext(Dispatchers.IO) {
         if (!isReady()) return@withContext null
@@ -259,43 +278,87 @@ object ShizukuBridge {
         val safePkg = targetGamePkg?.takeIf { SAFE_PKG_REGEX.matches(it) } ?: ""
 
         val script = buildString {
-            append("L=\$(dumpsys SurfaceFlinger --list 2>/dev/null | grep -v '$ownPkg' | grep -vE 'StatusBar|NavigationBar|Wallpaper'); ")
+            // Auto-detect foreground package inside the same shell call if caller didn't supply one
             if (safePkg.isNotEmpty()) {
-                append("T=\$(printf '%s\\n' \"\$L\" | grep '$safePkg' | grep -E 'SurfaceView|BLAST' | tail -n 1); ")
-                append("[ -z \"\$T\" ] && T=\$(printf '%s\\n' \"\$L\" | grep '$safePkg' | tail -n 1); ")
+                append("PKG='$safePkg'; ")
             } else {
-                append("T=''; ")
+                append("PKG=\$(dumpsys activity activities 2>/dev/null | grep -E 'topResumedActivity|mResumedActivity|ResumedActivity' | head -n 1 | sed -n 's/.* \\([a-zA-Z0-9._]*\\)\\/.*/\\1/p'); ")
             }
-            append("[ -z \"\$T\" ] && T=\$(printf '%s\\n' \"\$L\" | grep -i 'roblox' | grep -E 'SurfaceView|BLAST' | tail -n 1); ")
-            append("[ -z \"\$T\" ] && T=\$(printf '%s\\n' \"\$L\" | grep 'SurfaceView' | tail -n 1); ")
-            append("[ -z \"\$T\" ] && exit 0; ")
-            append("printf 'LAYER=%s\\n' \"\$T\"; ")
-            append("dumpsys SurfaceFlinger --latency \"\$T\" 2>/dev/null")
+            append("L=\$(dumpsys SurfaceFlinger --list 2>/dev/null | grep -v '$ownPkg' | grep -vE 'StatusBar|NavigationBar|Wallpaper|Background for|Bounds for|Letterbox|InputConsumer|ScreenDecor'); ")
+            append("CANDS=''; ")
+            append("if [ -n \"\$PKG\" ]; then CANDS=\$(printf '%s\\n' \"\$L\" | grep \"\$PKG\" | grep -E 'SurfaceView|BLAST' | tail -n 6); fi; ")
+            append("[ -z \"\$CANDS\" ] && [ -n \"\$PKG\" ] && CANDS=\$(printf '%s\\n' \"\$L\" | grep \"\$PKG\" | tail -n 4); ")
+            append("[ -z \"\$CANDS\" ] && CANDS=\$(printf '%s\\n' \"\$L\" | grep -E 'SurfaceView.*BLAST|SurfaceView\\[' | tail -n 6); ")
+            append("FOUND=0; ")
+            append("IFS=\$(printf '\\n'); ")
+            append("for C in \$CANDS; do ")
+            append("  OUT=\$(dumpsys SurfaceFlinger --latency \"\$C\" 2>/dev/null); ")
+            append("  CNT=\$(printf '%s\\n' \"\$OUT\" | awk -F'\\t' 'NF>=2 && \$2>0 && \$2<9000000000000000000 {c++} END{print c+0}'); ")
+            append("  if [ \"\$CNT\" -ge 3 ]; then ")
+            append("    printf 'SOURCE=SURFACEFLINGER\\nLAYER=%s\\n%s\\n' \"\$C\" \"\$OUT\"; ")
+            append("    FOUND=1; break; ")
+            append("  fi; ")
+            append("done; ")
+            // Tier 2 fallback: official dumpsys gfxinfo <pkg> framestats
+            append("if [ \"\$FOUND\" -eq 0 ] && [ -n \"\$PKG\" ]; then ")
+            append("  GFX=\$(dumpsys gfxinfo \"\$PKG\" framestats 2>/dev/null | awk '/---PROFILEDATA---/{f=!f;next} f && /^[0-9]+,/ {print}'); ")
+            append("  if [ -n \"\$GFX\" ]; then ")
+            append("    printf 'SOURCE=GFXINFO\\nLAYER=%s\\n%s\\n' \"\$PKG\" \"\$GFX\"; ")
+            append("  fi; ")
+            append("fi")
         }
 
         val res = execShell(script, timeoutSec = 3)
         if (!res.success || res.output.isBlank()) return@withContext null
 
         val lines = res.output.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
-        if (lines.size < 4 || !lines[0].startsWith("LAYER=")) return@withContext null
+        if (lines.size < 4 || !lines[0].startsWith("SOURCE=")) return@withContext null
 
-        val layerName = lines[0].removePrefix("LAYER=").trim()
-        val refreshNs = lines[1].toLongOrNull() ?: 16_666_666L
-        val timestamps = ArrayList<Long>(lines.size)
-        for (i in 2 until lines.size) {
-            val cols = lines[i].split('\t')
-            if (cols.size >= 2) {
-                val presentNs = cols[1].trim().toLongOrNull() ?: continue
-                if (presentNs > 0L) timestamps.add(presentNs)
+        val source = lines[0].removePrefix("SOURCE=").trim()
+        val layerName = lines[1].removePrefix("LAYER=").trim()
+
+        if (source == "SURFACEFLINGER") {
+            val refreshNs = lines[2].toLongOrNull()?.takeIf { it in 1_000_000L..100_000_000L } ?: 16_666_666L
+            val timestamps = ArrayList<Long>(lines.size)
+            for (i in 3 until lines.size) {
+                val cols = lines[i].split('\t')
+                if (cols.size >= 2) {
+                    val presentNs = cols[1].trim().toLongOrNull() ?: continue
+                    // Filter out 0 and SurfaceFlinger's INT64_MAX unpresented sentinel!
+                    if (presentNs in 1L..8_999_999_999_999_999_999L) {
+                        timestamps.add(presentNs)
+                    }
+                }
             }
+            if (timestamps.size < 3) return@withContext null
+            timestamps.sort()
+            return@withContext SurfaceFlingerSample(
+                layerName = "$layerName [SF]",
+                timestampsNs = timestamps.toLongArray(),
+                refreshPeriodNs = refreshNs,
+            )
+        } else if (source == "GFXINFO") {
+            val timestamps = ArrayList<Long>(lines.size)
+            for (i in 2 until lines.size) {
+                val cols = lines[i].split(',')
+                // Column 13 = FrameCompleted (ns), Column 2 = Vsync (ns)
+                val ts = (cols.getOrNull(13)?.trim()?.toLongOrNull()
+                    ?: cols.getOrNull(2)?.trim()?.toLongOrNull()) ?: continue
+                if (ts in 1L..8_999_999_999_999_999_999L) {
+                    timestamps.add(ts)
+                }
+            }
+            if (timestamps.size < 3) return@withContext null
+            timestamps.sort()
+            return@withContext SurfaceFlingerSample(
+                layerName = "$layerName [GFX]",
+                timestampsNs = timestamps.toLongArray(),
+                refreshPeriodNs = 16_666_666L,
+            )
         }
-        if (timestamps.size < 2) return@withContext null
-        SurfaceFlingerSample(
-            layerName = layerName,
-            timestampsNs = timestamps.toLongArray(),
-            refreshPeriodNs = refreshNs,
-        )
+        null
     }
 
     private val SAFE_PKG_REGEX = Regex("^[a-zA-Z0-9._]+$")
+    private val RESUMED_PKG_REGEX = Regex("\\s([a-zA-Z0-9._]+)/[a-zA-Z0-9._$]+")
 }

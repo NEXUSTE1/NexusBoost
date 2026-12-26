@@ -285,6 +285,60 @@ class NexusEngineUnitTest {
             elapsedSweepMs = 10_000L, elapsedClockMs = 10_000L, psiAvg10X100 = 1500L, frameSmoothness = 90
         )
         assertEquals(2, dec.activeMode)
-        assertTrue(AppUpdater.compareVersions("3.0.0", "2.6.1") > 0)
+        assertTrue(AppUpdater.compareVersions("3.1.0", "3.0.0") > 0)
+    }
+
+    @Test
+    fun frameGenPacerDetectsFpsDropsAndGuardsThermals() {
+        // 1. Smooth 45 FPS on 90Hz with 2x FrameGen -> no drop, target 90 FPS, 1/6 flow when cool
+        val smooth = NexusNative.stepFrameGen(
+            realFps = 45.0f, targetHz = 90.0f, p95FrameUs = 22_000L, tempCelsius = 36.5f,
+            psiAvg10X100 = 100L, requestedMultiplier = 2, sceneDiffX1000 = 35, prevDropStreak = 0
+        )
+        assertEquals(2, smooth.effectiveMultiplier)
+        assertEquals(90.0f, smooth.targetOutputFps, 0.2f)
+        assertEquals(16, smooth.flowScaleX100)
+        assertFalse(smooth.shouldBypass)
+
+        // 2. Severe FPS drop (28 FPS, p95 39ms) -> fpsDropLevel=2, autoRecoverTrigger=true!
+        val drop = NexusNative.stepFrameGen(
+            realFps = 28.0f, targetHz = 90.0f, p95FrameUs = 39_000L, tempCelsius = 39.5f,
+            psiAvg10X100 = 900L, requestedMultiplier = 3, sceneDiffX1000 = 50, prevDropStreak = 0
+        )
+        assertEquals(2, drop.fpsDropLevel)
+        assertTrue(drop.autoRecoverTrigger)
+        assertEquals(1, drop.nextDropStreak)
+        assertEquals(3, drop.effectiveMultiplier)
+
+        // 3. Scene cut (>= 260) -> immediate bypass with strength=0 (no ghosting!)
+        val cut = NexusNative.stepFrameGen(
+            realFps = 38.0f, targetHz = 90.0f, p95FrameUs = 26_000L, tempCelsius = 38.0f,
+            psiAvg10X100 = 200L, requestedMultiplier = 2, sceneDiffX1000 = 310, prevDropStreak = 1
+        )
+        assertTrue(cut.shouldBypass)
+        assertEquals(0, cut.interpStrengthPct)
+
+        // 4. Thermal critical (>= 46.5C) -> bypass=true, effMult=1, flowScale=12
+        val hot = NexusNative.stepFrameGen(
+            realFps = 35.0f, targetHz = 90.0f, p95FrameUs = 28_000L, tempCelsius = 47.0f,
+            psiAvg10X100 = 400L, requestedMultiplier = 3, sceneDiffX1000 = 20, prevDropStreak = 0
+        )
+        assertTrue(hot.shouldBypass)
+        assertEquals(1, hot.effectiveMultiplier)
+        assertEquals(12, hot.flowScaleX100)
+    }
+
+    @Test
+    fun maliBandwidthScalingPreservesEvenAspectRatio() {
+        val (w1, h1) = com.nexus.androidoptimizer.framegen.NexusFrameGenRenderer.scaleForMaliBandwidth(2560, 1600)
+        assertEquals(1280, w1)
+        assertEquals(800, h1)
+        assertEquals(0, w1 % 2)
+        assertEquals(0, h1 % 2)
+
+        val (w2, h2) = com.nexus.androidoptimizer.framegen.NexusFrameGenRenderer.scaleForMaliBandwidth(1080, 2400)
+        assertEquals(1280, h2)
+        assertTrue(w2 in 570..580)
+        assertEquals(0, w2 % 2)
     }
 }

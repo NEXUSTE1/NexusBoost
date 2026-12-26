@@ -1,9 +1,14 @@
 package com.nexus.androidoptimizer.ui.fragments
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.media.projection.MediaProjectionConfig
+import android.media.projection.MediaProjectionManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.LayoutInflater
@@ -11,6 +16,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
@@ -20,11 +26,15 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.nexus.androidoptimizer.R
 import com.nexus.androidoptimizer.databinding.FragmentGameTurboBinding
 import com.nexus.androidoptimizer.databinding.ItemGameAppBinding
+import com.nexus.androidoptimizer.framegen.NexusFrameGenAccessibilityService
+import com.nexus.androidoptimizer.framegen.NexusFrameGenService
+import com.nexus.androidoptimizer.system.NexusAutoBoostService
 import com.nexus.androidoptimizer.system.OverclockTier
 import com.nexus.androidoptimizer.system.ShizukuStatus
 import com.nexus.androidoptimizer.ui.OptimizerUiState
 import com.nexus.androidoptimizer.ui.OptimizerViewModel
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 class GameTurboFragment : Fragment() {
 
@@ -33,6 +43,33 @@ class GameTurboFragment : Fragment() {
     private val viewModel: OptimizerViewModel by activityViewModels()
 
     private var renderedGameKey: String = ""
+
+    private val mediaProjectionLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val ctx = context ?: return@registerForActivityResult
+        val data = result.data
+        if (result.resultCode == Activity.RESULT_OK && data != null) {
+            val st = viewModel.uiState.value
+            if (!NexusAutoBoostService.liveStatus.value.running) {
+                try { NexusAutoBoostService.start(ctx) } catch (_: Throwable) {}
+            }
+            NexusFrameGenService.startFrameGen(
+                context = ctx,
+                resultCode = result.resultCode,
+                data = data,
+                multiplier = st.frameGenMultiplier,
+                fastFlow = st.frameGenFastFlow,
+            )
+            Toast.makeText(
+                ctx,
+                "⚡ เปิด Nexus FrameGen ${st.frameGenMultiplier}× แล้ว! สลับเข้าเกมได้เลย (กด ✕ บนแถบลอยเพื่อหยุดได้ทุกเมื่อ)",
+                Toast.LENGTH_LONG
+            ).show()
+        } else {
+            Toast.makeText(ctx, "ยกเลิกการเริ่ม FrameGen", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -45,6 +82,74 @@ class GameTurboFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+
+        // Real-Time FrameGen + Floating FPS Drop Monitor controls
+        binding.chipFg2x.setOnClickListener { viewModel.selectFrameGenMultiplier(2) }
+        binding.chipFg3x.setOnClickListener { viewModel.selectFrameGenMultiplier(3) }
+        binding.chipFlowFast.setOnClickListener { viewModel.selectFrameGenFastFlow(true) }
+        binding.chipFlowBalanced.setOnClickListener { viewModel.selectFrameGenFastFlow(false) }
+
+        binding.btnToggleFrameGen.setOnClickListener {
+            val ctx = requireContext()
+            if (viewModel.uiState.value.frameGenLive.active) {
+                NexusFrameGenService.stopAll(ctx)
+                Toast.makeText(ctx, "หยุด Nexus FrameGen แล้ว", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            if (!ensureOverlayPermission(ctx)) return@setOnClickListener
+
+            val mpm = ctx.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as? MediaProjectionManager
+            if (mpm == null) {
+                Toast.makeText(ctx, "อุปกรณ์ไม่รองรับ MediaProjection", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            Toast.makeText(
+                ctx,
+                "แนะนำ: เลือก 'แอปเดียว (A single app)' → เลือกเกม (เช่น Roblox) เพื่อไม่ให้ภาพซ้อนทับกันครับ",
+                Toast.LENGTH_LONG
+            ).show()
+            val captureIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                mpm.createScreenCaptureIntent(MediaProjectionConfig.createConfigForUserChoice())
+            } else {
+                mpm.createScreenCaptureIntent()
+            }
+            try {
+                mediaProjectionLauncher.launch(captureIntent)
+            } catch (_: Throwable) {
+                Toast.makeText(ctx, "เปิดหน้าต่างขอสิทธิ์จับภาพไม่สำเร็จ", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        binding.btnToggleFloatingHud.setOnClickListener {
+            val ctx = requireContext()
+            val currentlyOn = viewModel.uiState.value.floatingHudEnabled
+            if (currentlyOn) {
+                viewModel.setFloatingHudEnabled(false)
+                Toast.makeText(ctx, "ปิดแถบลอยวัด FPS แล้ว", Toast.LENGTH_SHORT).show()
+            } else {
+                if (!ensureOverlayPermission(ctx)) return@setOnClickListener
+                viewModel.setFloatingHudEnabled(true)
+                Toast.makeText(ctx, "📊 เปิดแถบลอยวัด FPS & แจ้งเตือนเฟรมตกแล้ว (ลากย้ายตำแหน่งได้)", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        binding.btnEnableFullOpacityA11y.setOnClickListener {
+            val ctx = requireContext()
+            if (NexusFrameGenAccessibilityService.isConnected) {
+                Toast.makeText(ctx, "✓ เปิดโหมดทึบแสง 100% (Accessibility Touch Passthrough) อยู่แล้ว!", Toast.LENGTH_SHORT).show()
+            } else {
+                try {
+                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    Toast.makeText(
+                        ctx,
+                        "เลือก 'แอปที่ดาวน์โหลด' → เปิด 'Nexus FrameGen Touch Passthrough' สำหรับโหมดภาพทึบ 100%",
+                        Toast.LENGTH_LONG
+                    ).show()
+                } catch (_: Throwable) {
+                    Toast.makeText(ctx, "ไม่สามารถเปิดหน้าการเข้าถึง (Accessibility) ได้", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
 
         binding.btnConnectShizuku.setOnClickListener {
             viewModel.connectShizuku(requireContext())
@@ -117,7 +222,100 @@ class GameTurboFragment : Fragment() {
         }
     }
 
+    private fun ensureOverlayPermission(ctx: Context): Boolean {
+        if (NexusFrameGenAccessibilityService.isConnected) return true
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(ctx)) return true
+        Toast.makeText(
+            ctx,
+            "กรุณาเปิดสิทธิ์ 'แสดงทับแอปอื่น' ให้ Nexus Boost แล้วกลับมาแตะปุ่มนี้อีกครั้งครับ",
+            Toast.LENGTH_LONG
+        ).show()
+        try {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:${ctx.packageName}")
+            ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+            startActivity(intent)
+        } catch (_: Throwable) {
+            try {
+                startActivity(Intent(Settings.ACTION_SETTINGS))
+            } catch (_: Throwable) {
+            }
+        }
+        return false
+    }
+
     private fun render(state: OptimizerUiState) {
+        // 0. Real-Time FrameGen & FPS Drop Monitor Card
+        val fg = state.frameGenLive
+        val auto = state.autoBoostLive
+        val a11yReady = NexusFrameGenAccessibilityService.isConnected
+        binding.chipFg2x.isSelected = state.frameGenMultiplier == 2
+        binding.chipFg3x.isSelected = state.frameGenMultiplier == 3
+        binding.chipFlowFast.isSelected = state.frameGenFastFlow
+        binding.chipFlowBalanced.isSelected = !state.frameGenFastFlow
+
+        binding.tvFrameGenStatus.text = if (fg.lastErrorTh != null) {
+            "⚠ ${fg.statusTh}: ${fg.lastErrorTh}"
+        } else {
+            "● ${fg.statusTh}"
+        }
+        binding.tvFrameGenStatus.setTextColor(
+            ContextCompat.getColor(
+                requireContext(),
+                when {
+                    fg.lastErrorTh != null || fg.fpsDropLevel >= 2 -> R.color.nexus_coral
+                    fg.fpsDropLevel == 1 -> R.color.nexus_amber
+                    fg.active -> R.color.nexus_emerald
+                    else -> R.color.nexus_cyan
+                }
+            )
+        )
+
+        val liveRealFps = when {
+            fg.active && fg.realFps > 0.5f -> fg.realFps
+            auto.realGameFps != null && auto.realGameFps > 0.5f -> auto.realGameFps
+            state.realGameFps != null && state.realGameFps.realFps > 0.5f -> state.realGameFps.realFps
+            else -> null
+        }
+        val realStr = liveRealFps?.let { String.format(Locale.US, "%.1f FPS", it) } ?: "-- (รอเข้าเกม)"
+        val genStr = if (fg.active && fg.generatedFps > 0.5f) {
+            String.format(Locale.US, "%.1f FPS (%d×)", fg.generatedFps, fg.effectiveMultiplier)
+        } else "--"
+        val totalDrops = maxOf(fg.fpsDropEvents, auto.fpsDropCount)
+        val dropStr = when (maxOf(fg.fpsDropLevel, auto.fpsDropLevel)) {
+            2 -> "⚠ ตกหนัก! (พบสะสม $totalDrops ครั้ง)"
+            1 -> "⚠ เฟรมตก (พบสะสม $totalDrops ครั้ง)"
+            else -> "✓ ปกติ (พบสะสม $totalDrops ครั้ง)"
+        }
+        val overlayStr = if (a11yReady) "Trusted 100% Opacity (Accessibility)" else "Auto Safe Touch (78% Opacity)"
+        val gpuStr = if (fg.active && fg.gpuPassMs > 0f) {
+            String.format(Locale.US, "%.2f ms (%dx%d)", fg.gpuPassMs, fg.captureWidth, fg.captureHeight)
+        } else "พร้อมทำงาน (Mali FP16 Optical Flow)"
+
+        binding.tvFrameGenMetrics.text = buildString {
+            append("Real Game FPS: $realStr  |  Gen FPS: $genStr\n")
+            append("FPS Drop Watch: $dropStr\n")
+            append("GPU Pipeline:   $gpuStr\n")
+            append("Touch Overlay:  $overlayStr")
+        }
+
+        binding.btnToggleFrameGen.text = if (fg.active) {
+            "■ หยุด Nexus Frame Gen (${fg.effectiveMultiplier}×)"
+        } else {
+            "⚡ เปิด Frame Gen เรียลไทม์ (${state.frameGenMultiplier}×) + จับ FPS ตก"
+        }
+        binding.btnToggleFloatingHud.text = if (state.floatingHudEnabled || fg.active) {
+            "✓ แถบลอย FPS เปิดอยู่ (แตะเพื่อปิด)"
+        } else {
+            "📊 แถบลอยวัด FPS & เฟรมตก"
+        }
+        binding.btnEnableFullOpacityA11y.text = if (a11yReady) {
+            "✓ ทึบแสง 100% เปิดแล้ว"
+        } else {
+            "🔓 โหมดทึบ 100% (เสริม)"
+        }
+
         // 1. Shizuku 1-Tap Connection Card & Max Hardware Refresh Rate Unlocker
         val sz = state.shizukuStatus
         val curHz = state.telemetry?.displayRefreshHz?.toInt() ?: 60

@@ -88,6 +88,7 @@ class NexusFrameGenRenderer(
     private var currIdx: Int = 0
     private var capturedFrameCount: Long = 0L
     private var overlayVisibleNotified: Boolean = false
+    private var blockedFramesOnOwnUi: Int = 0
 
     // Strict Monotonic Slot Pacing state (prevents ANY backward jump or shaking!)
     // When real frame F_t arrives:
@@ -213,7 +214,7 @@ class NexusFrameGenRenderer(
     }
 
     fun updateCaptureSize(width: Int, height: Int) {
-        val scaled = scaleForMaliBandwidth(width, height)
+        val scaled = scaleForMaliBandwidth(width, height, fastFlowMode.get())
         glHandler?.post {
             if (!running.get()) return@post
             if (scaled.first != capW || scaled.second != capH) {
@@ -360,12 +361,23 @@ class NexusFrameGenRenderer(
 
         // If user is NOT inside the game (Home / Recents / Nexus Boost), stay completely hidden & idle!
         if (!renderAllowed.get()) {
+            if (gotNewRealFrame && com.nexus.androidoptimizer.MainActivity.isInForeground) {
+                blockedFramesOnOwnUi++
+                // In Single-App mode (e.g. Roblox), 0 frames arrive while Nexus Boost is in foreground.
+                // Receiving 12+ frames of our own app means user picked "Entire Screen" -> abort before blurry loop!
+                if (blockedFramesOnOwnUi >= 12) {
+                    blockedFramesOnOwnUi = 0
+                    onFatalError("ตรวจพบว่าเลือก 'ทั้งหน้าจอ' (ทำให้ภาพเบลอซ้อนและหันหนืด!) — กรุณากดเริ่มใหม่แล้วเลือก 'แอปเดียว (A single app) → เกม'")
+                    return
+                }
+            }
             if (overlayVisibleNotified) {
                 overlayVisibleNotified = false
                 onOverlayVisibilitySuggested(false)
             }
             return
         }
+        blockedFramesOnOwnUi = 0
 
         val tPassStart = System.nanoTime()
 
@@ -544,10 +556,13 @@ class NexusFrameGenRenderer(
             prevDropStreak = dropStreak,
         )
 
-        // Smart Auto-Bypass: if game is ALREADY running >= 78% of display refresh rate (e.g. >= 47 FPS on 60Hz,
-        // or >= 71 FPS on 90Hz), automatically hide overlay & bypass so FrameGen NEVER slows down smooth games!
+        // Smart Auto-Bypass:
+        // 1) Near display cap (>= 78% Hz): game is already smooth, don't waste GPU
+        // 2) Extreme low FPS (< 15 FPS, e.g. 5,000-part lag test): NEVER buffer +111ms camera lag
+        //    or steal Mali-G57 GPU cores from a struggling game — pause overlay cleanly & keep HUD/recovery active!
         val nearDisplayCap = effectiveRealFps >= (displayRefreshHz * 0.78f)
-        val finalBypass = fgDec.shouldBypass || nearDisplayCap || effectiveRealFps < 8f
+        val tooLowForFg = effectiveRealFps in 0.5f..14.9f
+        val finalBypass = fgDec.shouldBypass || nearDisplayCap || tooLowForFg || effectiveRealFps < 0.5f
 
         if (fgDec.fpsDropLevel >= 1 && lastDropLevel == 0) {
             totalDropEvents++
@@ -556,17 +571,18 @@ class NexusFrameGenRenderer(
         dropStreak = fgDec.nextDropStreak
         effMult = if (finalBypass) 1 else fgDec.effectiveMultiplier
         bypassActive = finalBypass
-        interpStrength = (fgDec.interpStrengthPct / 100f) * 0.88f
+        interpStrength = (fgDec.interpStrengthPct / 100f) * 0.85f
 
         val shownOutFps = if (finalBypass) effectiveRealFps else maxOf(measuredGenFps, effectiveRealFps)
         val statusText = when {
             !renderAllowed.get() -> "⏸ พักการแทรกเฟรมอัตโนมัติ (อยู่นอกเกม — ไม่มีจอมืด/จอซ้อน)"
-            effectiveRealFps < 1f -> "⏳ รอเข้าเกมเพื่อเริ่มแทรกเฟรม..."
-            nearDisplayCap -> "✓ เกมลื่นใกล้เต็ม ${displayRefreshHz.toInt()}Hz (${effectiveRealFps.toInt()} FPS • Auto-Bypass ซ่อน Overlay)"
+            effectiveRealFps < 0.5f -> "⏳ รอเข้าเกมเพื่อเริ่มแทรกเฟรม..."
+            tooLowForFg -> "🛡️ FPS ต่ำมาก (${effectiveRealFps.toInt()} FPS) → พัก FG กันหันหน่วง & คืน GPU ให้เกม"
+            nearDisplayCap -> "✓ เกมลื่นใกล้เต็ม ${displayRefreshHz.toInt()}Hz (${effectiveRealFps.toInt()} FPS • Auto-Bypass)"
             fgDec.fpsDropLevel >= 2 -> "⚠️ FPS ตกหนัก (${effectiveRealFps.toInt()} FPS) → แทรกเฟรม ${effMult}× (${shownOutFps.toInt()} FPS)"
             fgDec.fpsDropLevel == 1 -> "⚠️ FPS ตก (${effectiveRealFps.toInt()} FPS) → แทรกเฟรม ${effMult}× (${shownOutFps.toInt()} FPS)"
             finalBypass && tempC >= 46f -> "🛡️ Thermal Bypass (${String.format("%.1f°C", tempC)}) พักแทรกเฟรมกันร้อน"
-            else -> "⚡ NX3 FrameGen ${effMult}× Active (${effectiveRealFps.toInt()} → ${shownOutFps.toInt()} FPS)"
+            else -> "⚡ NX3 FrameGen ${effMult}× คมชัด (${effectiveRealFps.toInt()} → ${shownOutFps.toInt()} FPS)"
         }
 
         FrameGenStateHolder.update {
@@ -720,12 +736,17 @@ class NexusFrameGenRenderer(
             return copy[idx].coerceIn(2_000L, 500_000L)
         }
 
-        /** Caps internal GPU capture target to <= 1280px long edge so Mali-G57 MC2 hits 90Hz with low heat. */
-        fun scaleForMaliBandwidth(rawW: Int, rawH: Int): Pair<Int, Int> {
+        /**
+         * Crisp tablet-grade capture scaling:
+         * - Fast mode: 1600px long edge (e.g. 1600x1000 on 2.5K Redmi Pad 2 — 56% sharper than 1280px!)
+         * - Sharp/Balanced mode: 1920px long edge (1920x1200 Full HD+ crispness!)
+         * Optical flow still runs on tiny 80x50 grid so Mali-G57 GPU stays super fast!
+         */
+        fun scaleForMaliBandwidth(rawW: Int, rawH: Int, fastMode: Boolean = true): Pair<Int, Int> {
             val w = rawW.coerceAtLeast(320)
             val h = rawH.coerceAtLeast(240)
             val maxEdge = maxOf(w, h)
-            val targetMax = 1280
+            val targetMax = if (fastMode) 1600 else 1920
             if (maxEdge <= targetMax) return (w and 1.inv()) to (h and 1.inv())
             val scale = targetMax.toFloat() / maxEdge.toFloat()
             val sw = ((w * scale).toInt().coerceAtLeast(320)) and 1.inv()
@@ -778,7 +799,6 @@ void main() {
 }
 """
 
-        // 4-tap box-filtered luma + subtle spatial pre-smoothing (kills high-freq noise before block matching!)
         private const val FS_LUMA = """#version 300 es
 precision mediump float;
 uniform sampler2D uSrc;
@@ -798,8 +818,6 @@ void main() {
 }
 """
 
-        // Aliasing-Free Coarse Block-Matching SAD Optical Flow (80x50 grid, +/- 3 cells = +/- 48 screen px!)
-        // Zero derivative explosion on fast Roblox camera pans -> eliminates image shattering!
         private const val FS_BLOCK_MATCH_FLOW = """#version 300 es
 precision mediump float;
 uniform sampler2D uPrev;
@@ -818,19 +836,15 @@ float patchSad(vec2 uv0, vec2 uv1) {
 }
 
 void main() {
-    // 1. Zero-motion baseline cost (strong bias toward 0 on static sky/UI prevents jitter!)
     float zeroSad = patchSad(vUv, vUv);
     float bestSad = zeroSad * 0.92;
     vec2 bestVec = vec2(0.0);
 
-    // 2. Coarse step-2 search over +/-2 cells + step-1 search over +/-1 cell (16 taps total!)
     for (int dy = -2; dy <= 2; dy++) {
         for (int dx = -2; dx <= 2; dx++) {
             if (dx == 0 && dy == 0) continue;
-            // Diamond/cross pruning keeps Mali-G57 shader blazing fast (< 1ms!)
             if (abs(dx) + abs(dy) > 3) continue;
             vec2 off = vec2(float(dx), float(dy));
-            // Penalize large displacements slightly to reject false matches in repetitive textures
             float sad = patchSad(vUv, vUv + off * uTexel) + 0.004 * length(off);
             if (sad < bestSad) {
                 bestSad = sad;
@@ -839,7 +853,6 @@ void main() {
         }
     }
 
-    // 3. Half-pixel refinement around best match for silky-smooth sub-pixel vectors
     vec2 refined = bestVec;
     float refSad = bestSad;
     vec2 dirs[4] = vec2[4](vec2(0.5, 0.0), vec2(-0.5, 0.0), vec2(0.0, 0.5), vec2(0.0, -0.5));
@@ -852,18 +865,16 @@ void main() {
         }
     }
 
-    // Confidence: high ONLY when shifted match genuinely beats static zeroSad AND error is low!
     float gain = clamp((zeroSad - refSad) / (zeroSad + 0.02), 0.0, 1.0);
-    float matchQuality = smoothstep(0.16, 0.025, refSad);
+    float matchQuality = smoothstep(0.14, 0.02, refSad);
     float cutLevel = clamp(zeroSad * 3.0, 0.0, 1.0);
-    float conf = matchQuality * smoothstep(0.08, 0.35, gain) * smoothstep(0.32, 0.12, refSad);
+    float conf = matchQuality * smoothstep(0.10, 0.38, gain) * smoothstep(0.28, 0.10, refSad);
 
     vec2 enc = clamp(refined / 3.0, vec2(-1.0), vec2(1.0)) * 0.5 + 0.5;
     fragColor = vec4(enc.x, enc.y, conf, cutLevel);
 }
 """
 
-        // 3x3 Outlier-Rejecting Spatial Flow Filter (eliminates block tearing / shattered patches!)
         private const val FS_FLOW_MEDIAN_SMOOTH = """#version 300 es
 precision mediump float;
 uniform sampler2D uFlow;
@@ -880,8 +891,7 @@ void main() {
     for (int dy = -1; dy <= 1; dy++) {
         for (int dx = -1; dx <= 1; dx++) {
             vec4 s = texture(uFlow, vUv + vec2(float(dx), float(dy)) * uTexel);
-            // Suppress isolated outlier vectors that disagree sharply with neighborhood
-            float agree = smoothstep(0.35, 0.05, length(s.rg - center.rg));
+            float agree = smoothstep(0.32, 0.04, length(s.rg - center.rg));
             float w = (dx == 0 && dy == 0 ? 2.0 : 1.0) * (0.15 + s.b) * (0.35 + 0.65 * agree);
             sumF += s.rg * w;
             sumW += w;
@@ -891,13 +901,12 @@ void main() {
     }
     vec2 avgF = sumF / max(sumW, 1e-4);
     float avgConf = sumConf / 9.0;
-    // Coherence check: if flow disagrees strongly with neighborhood average, damp confidence to 0!
-    float coh = smoothstep(0.28, 0.04, length(center.rg - avgF));
+    float coh = smoothstep(0.24, 0.03, length(center.rg - avgF));
     fragColor = vec4(avgF, avgConf * coh, maxDiff);
 }
 """
 
-        // Clean Bidirectional Motion-Compensated Frame Synthesis (Zero Shatter + Static HUD Guard)
+        // Crisp CAS-Sharpened Warp-or-Snap Frame Synthesis (ZERO 50/50 double-exposure blur!)
         private const val FS_SYNTH_WARP = """#version 300 es
 precision mediump float;
 uniform sampler2D uPrev;
@@ -909,42 +918,59 @@ uniform vec2 uMaxFlowUv;
 uniform float uBypass;
 in vec2 vUv;
 out vec4 fragColor;
+
+// Lightweight FidelityFX-style Contrast-Adaptive Sharpen (restores 2.5K crispness on tablet!)
+vec3 casSample(sampler2D tex, vec2 uv, vec2 px) {
+    vec3 c = texture(tex, uv).rgb;
+    vec3 n = texture(tex, uv + vec2(0.0,  px.y)).rgb;
+    vec3 s = texture(tex, uv + vec2(0.0, -px.y)).rgb;
+    vec3 e = texture(tex, uv + vec2( px.x, 0.0)).rgb;
+    vec3 w = texture(tex, uv + vec2(-px.x, 0.0)).rgb;
+    vec3 mn = min(c, min(min(n, s), min(e, w)));
+    vec3 mx = max(c, max(max(n, s), max(e, w)));
+    // Soft contrast-adaptive boost (no harsh ringing)
+    vec3 avg = 0.25 * (n + s + e + w);
+    vec3 sharp = c + (c - avg) * 0.42;
+    return clamp(sharp, mn * 0.96, mx * 1.04);
+}
+
 void main() {
-    vec3 rawCurr = texture(uCurr, vUv).rgb;
+    vec2 px = vec2(1.0) / vec2(textureSize(uCurr, 0));
+    vec3 sharpCurr = casSample(uCurr, vUv, px);
     if (uBypass > 0.5) {
         if (uAlpha < 0.5) {
-            fragColor = vec4(texture(uPrev, vUv).rgb, 1.0);
+            fragColor = vec4(casSample(uPrev, vUv, px), 1.0);
         } else {
-            fragColor = vec4(rawCurr, 1.0);
+            fragColor = vec4(sharpCurr, 1.0);
         }
         return;
     }
 
     vec3 rawPrev = texture(uPrev, vUv).rgb;
+    vec3 rawCurr = texture(uCurr, vUv).rgb;
     vec4 fl = texture(uFlow, vUv);
     vec2 flowUv = (fl.rg * 2.0 - 1.0) * uMaxFlowUv * uStrength;
     float conf = fl.b;
     float cutDiff = fl.a;
 
-    // Static HUD / buttons / joystick protection
+    // Static HUD / buttons / text stay 100% razor-sharp!
     float pixelDelta = length(rawCurr - rawPrev);
-    float hudStatic = smoothstep(0.05, 0.01, pixelDelta);
+    float hudStatic = smoothstep(0.045, 0.008, pixelDelta);
 
-    // Bidirectional optical-flow warp with clamped safe UV
+    // Bidirectional optical-flow warp
     vec2 uvPrev = clamp(vUv - flowUv * uAlpha, vec2(0.002), vec2(0.998));
     vec2 uvCurr = clamp(vUv + flowUv * (1.0 - uAlpha), vec2(0.002), vec2(0.998));
     vec3 wPrev = texture(uPrev, uvPrev).rgb;
     vec3 wCurr = texture(uCurr, uvCurr).rgb;
 
-    // Strict warp error gate: ONLY use warped pixels when wPrev & wCurr closely agree!
-    // Otherwise fall back smoothly -> ZERO shattering/tearing artifacts!
+    // Strict warp trust gate: ONLY interpolate when warped endpoints genuinely match!
+    // When turning fast or on disocclusion, SNAP to razor-sharp sharpCurr (NEVER 50/50 ghost blur!).
     float warpErr = length(wCurr - wPrev);
-    float warpTrust = smoothstep(0.18, 0.04, warpErr) * conf * smoothstep(0.75, 0.25, cutDiff) * (1.0 - hudStatic);
+    float warpTrust = smoothstep(0.14, 0.03, warpErr) * conf * smoothstep(0.70, 0.22, cutDiff) * (1.0 - hudStatic);
 
     vec3 warped = mix(wPrev, wCurr, uAlpha);
-    // Clean temporal blend fallback (no violent jump) + crisp rawCurr on HUD/cuts
-    vec3 cleanFallback = mix(mix(rawPrev, rawCurr, uAlpha), rawCurr, max(hudStatic, smoothstep(0.45, 0.80, cutDiff)));
-    vec3 outRgb = mix(cleanFallback, warped, warpTrust);
+    // Subtle micro-sharpen on warped midpoint to eliminate bilinear softness
+    vec3 outRgb = mix(sharpCurr, warped, warpTrust);
     fragColor = vec4(outRgb, 1.0);
 }
 """

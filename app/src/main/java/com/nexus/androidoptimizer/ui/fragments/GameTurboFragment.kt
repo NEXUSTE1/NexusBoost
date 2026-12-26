@@ -103,21 +103,44 @@ class GameTurboFragment : Fragment() {
                 Toast.makeText(ctx, "อุปกรณ์ไม่รองรับ MediaProjection", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            Toast.makeText(
-                ctx,
-                "แนะนำ: เลือก 'แอปเดียว (A single app)' → เลือกเกม (เช่น Roblox) เพื่อไม่ให้ภาพซ้อนทับกันครับ",
-                Toast.LENGTH_LONG
-            ).show()
-            val captureIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                mpm.createScreenCaptureIntent(MediaProjectionConfig.createConfigForUserChoice())
-            } else {
-                mpm.createScreenCaptureIntent()
+
+            val a11yOn = NexusFrameGenAccessibilityService.isConnected
+            val msg = buildString {
+                append("⚠️ สำคัญมาก — ห้ามเลือก 'ทั้งหน้าจอ' (Entire Screen) เพราะภาพจะเบลอซ้อนวนลูปและหันหนืด!\n\n")
+                append("ในหน้าต่างถัดไป ให้ทำตาม 2 ขั้นตอนนี้:\n")
+                append("1) แตะช่องด้านบน เปลี่ยนเป็น 'แอปเดียว (A single app)'\n")
+                append("2) กดเลือกเกมที่จะเล่น (เช่น Roblox)\n\n")
+                if (!a11yOn) {
+                    append("💡 แนะนำ: เปิด 'โหมดทึบ 100%' ก่อนจะช่วยให้ภาพคมกริบไม่เห็นเงาซ้อน 22% และหันจอลื่นขึ้นมาก!")
+                } else {
+                    append("✓ โหมดภาพทึบ 100% เปิดอยู่แล้ว (พร้อมแทรกเฟรมคมชัดสูงสุด!)")
+                }
             }
-            try {
-                mediaProjectionLauncher.launch(captureIntent)
-            } catch (_: Throwable) {
-                Toast.makeText(ctx, "เปิดหน้าต่างขอสิทธิ์จับภาพไม่สำเร็จ", Toast.LENGTH_SHORT).show()
+            val dlg = android.app.AlertDialog.Builder(ctx)
+                .setTitle("ตั้งค่าก่อนเริ่ม Nexus FrameGen v3.2")
+                .setMessage(msg)
+                .setPositiveButton("เข้าใจแล้ว → เลือกแอปเกม") { _, _ ->
+                    val captureIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                        mpm.createScreenCaptureIntent(MediaProjectionConfig.createConfigForUserChoice())
+                    } else {
+                        mpm.createScreenCaptureIntent()
+                    }
+                    try {
+                        mediaProjectionLauncher.launch(captureIntent)
+                    } catch (_: Throwable) {
+                        Toast.makeText(ctx, "เปิดหน้าต่างขอสิทธิ์จับภาพไม่สำเร็จ", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                .setNegativeButton("ยกเลิก", null)
+            if (!a11yOn) {
+                dlg.setNeutralButton("เปิดโหมดทึบ 100%") { _, _ ->
+                    try {
+                        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    } catch (_: Throwable) {
+                    }
+                }
             }
+            dlg.show()
         }
 
         binding.btnToggleFloatingHud.setOnClickListener {

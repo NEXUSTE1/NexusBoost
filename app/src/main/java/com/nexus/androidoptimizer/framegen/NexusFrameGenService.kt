@@ -222,7 +222,7 @@ class NexusFrameGenService : Service() {
         overlayCurrentlyVisible = false
 
         val dispInfo = queryDisplayInfo()
-        val (capW, capH) = NexusFrameGenRenderer.scaleForMaliBandwidth(dispInfo.w, dispInfo.h)
+        val (capW, capH) = NexusFrameGenRenderer.scaleForMaliBandwidth(dispInfo.w, dispInfo.h, currentFastFlow)
 
         val a11y = NexusFrameGenAccessibilityService.instance
         val useTrustedA11y = a11y != null
@@ -251,6 +251,7 @@ class NexusFrameGenService : Service() {
             overlayType,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
                 WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
@@ -301,7 +302,7 @@ class NexusFrameGenService : Service() {
 
             override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
                 renderer?.updateOutputSize(width, height)
-                val (newCapW, newCapH) = NexusFrameGenRenderer.scaleForMaliBandwidth(width, height)
+                val (newCapW, newCapH) = NexusFrameGenRenderer.scaleForMaliBandwidth(width, height, currentFastFlow)
                 renderer?.updateCaptureSize(newCapW, newCapH)
                 try {
                     virtualDisplay?.resize(newCapW, newCapH, dispInfo.dpi)

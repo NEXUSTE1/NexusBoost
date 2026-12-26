@@ -77,13 +77,19 @@ class NexusEngineFragment : Fragment() {
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.uiState.collect { state ->
+                kotlinx.coroutines.flow.combine(viewModel.uiState, com.nexus.androidoptimizer.ui.NexusLocale.langFlow) { s, _ -> s }.collect { state ->
+                    val t = com.nexus.androidoptimizer.ui.NexusLocale::t
+                    binding.tvCurrentVersion.text = t(
+                        "เวอร์ชันปัจจุบัน: v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) • ${AppUpdater.GITHUB_REPO}",
+                        "Current Version: v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) • ${AppUpdater.GITHUB_REPO}"
+                    )
+
                     // In-App OTA Updater UI
                     binding.btnCheckUpdate.isEnabled = !state.isCheckingUpdate && !state.isDownloadingUpdate
                     binding.btnCheckUpdate.text = if (state.isCheckingUpdate) {
-                        "กำลังเช็กอัปเดต..."
+                        t("กำลังเช็กอัปเดต...", "Checking updates...")
                     } else {
-                        "ตรวจสอบเวอร์ชันใหม่"
+                        t("ตรวจสอบเวอร์ชันใหม่", "Check for Updates")
                     }
 
                     if (state.updateStatusMsg.isNotBlank()) {
@@ -91,7 +97,7 @@ class NexusEngineFragment : Fragment() {
                         binding.tvUpdateStatus.text = buildString {
                             append(state.updateStatusMsg)
                             if (info != null && info.hasUpdate && info.releaseNotes.isNotBlank()) {
-                                append("\n\nรายละเอียด v${info.latestVersion}:\n")
+                                append(t("\n\nรายละเอียด v${info.latestVersion}:\n", "\n\nWhat's new in v${info.latestVersion}:\n"))
                                 append(info.releaseNotes.take(400))
                             }
                         }
@@ -101,9 +107,9 @@ class NexusEngineFragment : Fragment() {
                     binding.btnInstallUpdate.visibility = if (canInstallNow) View.VISIBLE else View.GONE
                     binding.btnInstallUpdate.isEnabled = !state.isDownloadingUpdate
                     binding.btnInstallUpdate.text = if (state.isDownloadingUpdate) {
-                        "กำลังโหลด ${state.downloadProgressPct}%..."
+                        t("กำลังโหลด ${state.downloadProgressPct}%...", "Downloading ${state.downloadProgressPct}%...")
                     } else {
-                        "ดาวน์โหลด & อัปเดต v${state.updateInfo?.latestVersion ?: ""}"
+                        t("ดาวน์โหลด & อัปเดต v${state.updateInfo?.latestVersion ?: ""}", "Download & Update v${state.updateInfo?.latestVersion ?: ""}")
                     }
 
                     binding.pbUpdateDownload.visibility = if (state.isDownloadingUpdate) View.VISIBLE else View.GONE
@@ -118,9 +124,9 @@ class NexusEngineFragment : Fragment() {
 
                     binding.btnRunBench.isEnabled = !state.isBenchmarking
                     binding.btnRunBench.text = if (state.isBenchmarking) {
-                        "กำลังรันทดสอบบน Native SoC..."
+                        t("กำลังรันทดสอบบน Native SoC...", "Running Native SoC Self-Test...")
                     } else {
-                        "รันทดสอบ Native & ยืนยันผลคำนวณ (Self-Test)"
+                        t("รันทดสอบ Native & ยืนยันผลคำนวณ (Self-Test)", "Run Native Benchmark & Verification (Self-Test)")
                     }
 
                     val res = state.benchmarkResult
@@ -131,7 +137,7 @@ class NexusEngineFragment : Fragment() {
                         val nx3Block = if (res.nx3EngineActive) {
                             String.format(
                                 Locale.US,
-                                "\n--- Nexus v3.1 (NX3) Native Engine (libnexus_nx3.so) ---\n" +
+                                "\n--- Nexus v3.3 (NX3) Native Engine (libnexus_nx3.so) ---\n" +
                                     "Zero-Alloc Kernel Telemetry Probe: %.1f µs/call\n" +
                                     "NEON/AVX2 SIMD frame_stats (1,024f): %.2f µs/call\n" +
                                     "Closed-Loop PSI+Thermal Daemon: %d ns/tick\n" +

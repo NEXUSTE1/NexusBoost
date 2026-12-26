@@ -70,9 +70,9 @@ class FloatingFpsHud(
             } else ""
 
             if (frameGenActive && pausedOutsideGame) {
-                badgeView.text = "⏸ พัก"
+                badgeView.text = com.nexus.androidoptimizer.ui.NexusLocale.t("⏸ พัก", "⏸ IDLE")
                 badgeView.setTextColor(Color.parseColor("#94A3B8"))
-                fpsView.text = "NX3 (นอกเกม • 0% GPU)$tempPart"
+                fpsView.text = com.nexus.androidoptimizer.ui.NexusLocale.t("NX3 (นอกเกม • 0% GPU)", "NX3 (Outside Game)") + tempPart
                 fpsView.setTextColor(Color.parseColor("#CBD5E1"))
                 setPillBorderColor("#5564748B")
                 return@post
@@ -82,20 +82,16 @@ class FloatingFpsHud(
                 val r = realFps?.toInt() ?: 0
                 val g = generatedFps?.toInt() ?: r
                 fpsView.text = when {
-                    bypassReason == NexusFrameGenRenderer.BYPASS_LOW_FPS && r > 0 ->
-                        "แท้ $r FPS • คืน GPU ให้เกม$tempPart"
                     bypassReason == NexusFrameGenRenderer.BYPASS_THERMAL && r > 0 ->
-                        "แท้ $r FPS • พักกันร้อน$tempPart"
-                    bypassReason == NexusFrameGenRenderer.BYPASS_GPU_LOAD && r > 0 ->
-                        "แท้ $r FPS • พักลดโหลด GPU$tempPart"
+                        com.nexus.androidoptimizer.ui.NexusLocale.t("แท้ $r FPS • พักกันร้อน", "Real $r FPS • Thermal") + tempPart
                     (bypassReason == NexusFrameGenRenderer.BYPASS_SMOOTH || sourceTag == "BYPASS") && r > 0 ->
-                        "แท้ $r FPS • ลื่นเต็มจอ$tempPart"
+                        com.nexus.androidoptimizer.ui.NexusLocale.t("แท้ $r FPS • เต็มจอแล้ว", "Real $r FPS • Max Hz") + tempPart
                     r > 0 && multiplier > 1 ->
                         "FG ${multiplier}×  $r → $g FPS$tempPart"
                     r > 0 ->
-                        "แท้ $r FPS$tempPart"
+                        com.nexus.androidoptimizer.ui.NexusLocale.t("แท้ $r FPS", "Real $r FPS") + tempPart
                     else ->
-                        "NX3 รอเข้าเกม...$tempPart"
+                        com.nexus.androidoptimizer.ui.NexusLocale.t("NX3 รอเข้าเกม...", "NX3 Waiting...") + tempPart
                 }
             } else {
                 val r = realFps?.toInt()
@@ -103,31 +99,31 @@ class FloatingFpsHud(
                     val src = if (sourceTag.isNotBlank()) " $sourceTag" else ""
                     "FPS $r$src$tempPart"
                 } else {
-                    "Zero-Lag พร้อมวัด FPS$tempPart"
+                    com.nexus.androidoptimizer.ui.NexusLocale.t("พร้อมวัด FPS", "FPS Ready") + tempPart
                 }
             }
 
             when {
+                frameGenActive && bypassReason.isEmpty() && multiplier > 1 -> {
+                    badgeView.text = "⚡ FG"
+                    badgeView.setTextColor(Color.parseColor("#22D3EE"))
+                    fpsView.setTextColor(Color.parseColor("#ECFEFF"))
+                    setPillBorderColor(if (fpsDropLevel >= 2) "#99FBBF24" else "#9922D3EE")
+                }
                 fpsDropLevel >= 2 -> {
-                    badgeView.text = "⚠ ตกหนัก"
+                    badgeView.text = com.nexus.androidoptimizer.ui.NexusLocale.t("⚠ ตกหนัก", "⚠ DROP")
                     badgeView.setTextColor(Color.parseColor("#FB7185"))
                     fpsView.setTextColor(Color.parseColor("#FFE4E6"))
                     setPillBorderColor("#99FB7185")
                 }
                 fpsDropLevel == 1 -> {
-                    badgeView.text = "⚠ เฟรมตก"
+                    badgeView.text = com.nexus.androidoptimizer.ui.NexusLocale.t("⚠ เฟรมตก", "⚠ DIP")
                     badgeView.setTextColor(Color.parseColor("#FBBF24"))
                     fpsView.setTextColor(Color.parseColor("#FEF3C7"))
                     setPillBorderColor("#99FBBF24")
                 }
-                frameGenActive && bypassReason.isEmpty() && multiplier > 1 -> {
-                    badgeView.text = "⚡ FG"
-                    badgeView.setTextColor(Color.parseColor("#22D3EE"))
-                    fpsView.setTextColor(Color.parseColor("#ECFEFF"))
-                    setPillBorderColor("#9922D3EE")
-                }
                 else -> {
-                    badgeView.text = "● ลื่น"
+                    badgeView.text = com.nexus.androidoptimizer.ui.NexusLocale.t("● ลื่น", "● OK")
                     badgeView.setTextColor(Color.parseColor("#00F0A8"))
                     fpsView.setTextColor(Color.parseColor("#ECFDF5"))
                     setPillBorderColor("#8800F0A8")

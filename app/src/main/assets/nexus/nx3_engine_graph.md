@@ -1,7 +1,7 @@
 # NX3 Knowledge Graph Report: `nexus_boost_v3`
 
-- **Content Hash**: `908ed459b6f95dd6`
-- **Graph Size**: 16 nodes, 22 edges (`100% EXTRACTED`)
+- **Content Hash**: `a88899ffd7a1549f`
+- **Graph Size**: 17 nodes, 23 edges (`100% EXTRACTED`)
 - **Static Proofs**: BCE safe=0, certified parallel loops=0
 
 ## Functions & Signatures
@@ -14,6 +14,7 @@
 | `nx3SchedBoost` | `(nice_val:i64)->i64` | yes | `SYS_IO` |
 | `nx3SelfBenchmark` | `(iters:i64, out_bench:[i64])->i64` | yes | `ALLOC, READ_MEM, SYS_IO, WRITE_MEM` |
 | `nx3StepFrameGen` | `(real_fps_x10:i64, target_hz_x10:i64, p95_frame_us:i64, temp_c_x10:i64, psi_x100:i64, mult_req:i64, scene_diff_x1000:i64, prev_drop_streak:i64, out_fg:[i64])->i64` | yes | `WRITE_MEM` |
+| `nx3FrameSlots` | `(fps10:i64, hz10:i64, requested:i64, submission_us:i64, thermal_status:i64)->i64` | yes | `pure` |
 | `main` | `()->void` | no | `ALLOC, READ_MEM, SYS_IO` |
 
 ## Dependency Edges (`EXTRACTED`)

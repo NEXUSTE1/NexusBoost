@@ -351,13 +351,11 @@ class NexusEngineUnitTest {
         val frames = LongArray(40) { if (it == 0) 65_000L else 18_500L }
         val p95 = com.nexus.androidoptimizer.framegen.NexusFrameGenRenderer.computeTrueP95Us(frames, 16_667L)
         assertEquals(18_500L, p95)
-        assertTrue(AppUpdater.compareVersions("3.3.0", "3.2.0") > 0)
+        assertTrue(AppUpdater.compareVersions("3.5.0", "3.3.0") > 0)
     }
 
     @Test
     fun timeBasedMonotonicPacerPreventsShakeAndRedundantDraws() {
-        // 25 FPS game (40ms interval) on 90Hz display (11.1ms vsyncs) with 2x FrameGen:
-        // Must evenly space midpoint (0..20ms) and real frame (20..40ms), and skip redundant hold draws!
         val intervalNs = 40_000_000L
         val t0 = com.nexus.androidoptimizer.framegen.NexusFrameGenRenderer.computePacedSlot(
             elapsedNs = 0L, emaIntervalNs = intervalNs, activeSlots = 2, lastPresentedSlot = 0
@@ -367,14 +365,12 @@ class NexusEngineUnitTest {
         assertFalse(t0.isCleanReal)
         assertTrue(t0.shouldDraw)
 
-        // Vsync +11.1ms: still inside first 20ms half -> holds slot 1 with shouldDraw=false (0ms GPU!)
         val t11 = com.nexus.androidoptimizer.framegen.NexusFrameGenRenderer.computePacedSlot(
             elapsedNs = 11_100_000L, emaIntervalNs = intervalNs, activeSlots = 2, lastPresentedSlot = t0.slot
         )
         assertEquals(1, t11.slot)
         assertFalse(t11.shouldDraw)
 
-        // Vsync +22.2ms: enters second 20ms half -> draws clean real frame slot 2!
         val t22 = com.nexus.androidoptimizer.framegen.NexusFrameGenRenderer.computePacedSlot(
             elapsedNs = 22_200_000L, emaIntervalNs = intervalNs, activeSlots = 2, lastPresentedSlot = t11.slot
         )
@@ -383,7 +379,6 @@ class NexusEngineUnitTest {
         assertTrue(t22.isCleanReal)
         assertTrue(t22.shouldDraw)
 
-        // Vsync +33.3ms (or lag spike +65ms): cleanly holds slot 2 with shouldDraw=false (never jumps back!)
         val t33 = com.nexus.androidoptimizer.framegen.NexusFrameGenRenderer.computePacedSlot(
             elapsedNs = 33_300_000L, emaIntervalNs = intervalNs, activeSlots = 2, lastPresentedSlot = t22.slot
         )
@@ -398,5 +393,34 @@ class NexusEngineUnitTest {
         assertEquals(1, s1.slot); assertTrue(s1.shouldDraw)
         assertEquals(2, s2.slot); assertTrue(s2.shouldDraw)
         assertEquals(3, s3.slot); assertTrue(s3.shouldDraw); assertTrue(s3.isCleanReal)
+    }
+
+    @Test
+    fun alwaysOnFrameSlotPlannerHasZeroLowFpsCutoffAndSmooths10Fps() {
+        // 1. Always-On Auto (0): 5 FPS and 10 FPS on 90Hz MUST stay active at 6x (NEVER drop to 1!)
+        assertEquals(6, NexusNative.planFrameSlots(5.0f, 90.0f, 0, 2500L, 0))
+        assertEquals(6, NexusNative.planFrameSlots(10.0f, 90.0f, 0, 2500L, 0))
+        // 2. Always-On Auto (0): 30 FPS on 90Hz -> 3x (90 FPS); 45 FPS -> 2x (90 FPS)
+        assertEquals(3, NexusNative.planFrameSlots(30.0f, 90.0f, 0, 2500L, 0))
+        assertEquals(2, NexusNative.planFrameSlots(45.0f, 90.0f, 0, 2500L, 0))
+        // 3. Fixed 2x at 8 FPS -> STILL 2x (zero low-FPS cutoff!)
+        assertEquals(2, NexusNative.planFrameSlots(8.0f, 90.0f, 2, 2000L, 0))
+        // 4. Already maxed >=94% display Hz (86 FPS on 90Hz) -> 1
+        assertEquals(1, NexusNative.planFrameSlots(86.0f, 90.0f, 0, 2000L, 0))
+        // 5. Thermal emergency -> 1
+        assertEquals(1, NexusNative.planFrameSlots(25.0f, 90.0f, 0, 2000L, 3))
+        // 6. Continuous 6-slot pacer at 10 FPS (100ms interval) advances monotonically every ~16.7ms!
+        var prev = 0
+        for (k in 0 until 6) {
+            val r = com.nexus.androidoptimizer.framegen.NexusFrameGenRenderer.computePacedSlot(
+                elapsedNs = k * 16_666_667L,
+                emaIntervalNs = 100_000_000L,
+                activeSlots = 6,
+                lastPresentedSlot = prev,
+            )
+            assertEquals(k + 1, r.slot)
+            assertTrue(r.shouldDraw)
+            prev = r.slot
+        }
     }
 }

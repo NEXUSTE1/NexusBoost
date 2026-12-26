@@ -112,6 +112,7 @@ class NexusFrameGenService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        com.nexus.androidoptimizer.ui.NexusLocale.init(this)
         telemetryReader = SystemTelemetryReader(this)
         ocEngine = GameOverclockEngine(this)
         createNotificationChannel()
@@ -122,14 +123,18 @@ class NexusFrameGenService : Service() {
             ACTION_STOP_ALL -> {
                 hudOnlyRunning = false
                 FrameGenStateHolder.setFloatingHudEnabled(this, false)
-                stopFrameGenInternal("ปิด FrameGen และแถบวัด FPS แล้ว")
+                stopFrameGenInternal(
+                    com.nexus.androidoptimizer.ui.NexusLocale.t("ปิด FrameGen และแถบวัด FPS แล้ว", "Stopped FrameGen & FPS HUD")
+                )
                 hideHud()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
             }
             ACTION_STOP_FRAMEGEN -> {
-                stopFrameGenInternal("ปิด FrameGen แล้ว")
+                stopFrameGenInternal(
+                    com.nexus.androidoptimizer.ui.NexusLocale.t("ปิด FrameGen แล้ว", "FrameGen stopped")
+                )
                 if (!hudOnlyRunning) {
                     hideHud()
                     stopForeground(STOP_FOREGROUND_REMOVE)
@@ -138,7 +143,8 @@ class NexusFrameGenService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_UPDATE_OPTIONS -> {
-                currentMultiplier = intent.getIntExtra(EXTRA_MULTIPLIER, FrameGenStateHolder.getPreferredMultiplier(this)).coerceIn(2, 3)
+                val rawM = intent.getIntExtra(EXTRA_MULTIPLIER, FrameGenStateHolder.getPreferredMultiplier(this))
+                currentMultiplier = when (rawM) { 2, 3 -> rawM; else -> 0 }
                 val newFastFlow = intent.getBooleanExtra(EXTRA_FAST_FLOW, FrameGenStateHolder.isFastFlowMode(this))
                 val scaleChanged = newFastFlow != currentFastFlow
                 currentFastFlow = newFastFlow
@@ -157,7 +163,10 @@ class NexusFrameGenService : Service() {
                     stopSelf()
                     return START_NOT_STICKY
                 }
-                val notif = buildNotification("Nexus Floating FPS & Drop Monitor", "กำลังแสดงแถบลอยวัด FPS เรียลไทม์ (0% GPU)")
+                val notif = buildNotification(
+                    "Nexus Floating FPS & Drop Monitor",
+                    com.nexus.androidoptimizer.ui.NexusLocale.t("กำลังแสดงแถบลอยวัด FPS เรียลไทม์ (0% GPU)", "Live real-time FPS HUD (0% GPU)")
+                )
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                     startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
                 } else {
@@ -177,26 +186,31 @@ class NexusFrameGenService : Service() {
                     @Suppress("DEPRECATION")
                     intent.getParcelableExtra(EXTRA_RESULT_DATA)
                 }
-                currentMultiplier = intent.getIntExtra(EXTRA_MULTIPLIER, FrameGenStateHolder.getPreferredMultiplier(this)).coerceIn(2, 3)
+                val rawM = intent.getIntExtra(EXTRA_MULTIPLIER, FrameGenStateHolder.getPreferredMultiplier(this))
+                currentMultiplier = when (rawM) { 2, 3 -> rawM; else -> 0 }
                 currentFastFlow = intent.getBooleanExtra(EXTRA_FAST_FLOW, FrameGenStateHolder.isFastFlowMode(this))
 
                 if (resultCode != Activity.RESULT_OK || resultData == null) {
-                    FrameGenStateHolder.resetInactive("ผู้ใช้ยกเลิกการจับภาพหน้าจอ", null)
+                    FrameGenStateHolder.resetInactive(
+                        com.nexus.androidoptimizer.ui.NexusLocale.t("ผู้ใช้ยกเลิกการจับภาพหน้าจอ", "Screen capture canceled"),
+                        null
+                    )
                     if (!hudOnlyRunning) stopSelf()
                     return START_NOT_STICKY
                 }
                 if (!canShowAnyOverlay()) {
                     FrameGenStateHolder.resetInactive(
-                        "ต้องเปิดสิทธิ์ 'แสดงทับแอปอื่น (Overlay)' ก่อน",
-                        "กรุณาอนุญาต Display over other apps เพื่อแสดงผล FrameGen"
+                        com.nexus.androidoptimizer.ui.NexusLocale.t("ต้องเปิดสิทธิ์ 'แสดงทับแอปอื่น (Overlay)' ก่อน", "Overlay permission required"),
+                        com.nexus.androidoptimizer.ui.NexusLocale.t("กรุณาอนุญาต Display over other apps ก่อนเริ่ม FrameGen", "Please enable Display over other apps first")
                     )
                     if (!hudOnlyRunning) stopSelf()
                     return START_NOT_STICKY
                 }
 
+                val modeLabel = if (currentMultiplier == 0) "Auto 2–6×" else "${currentMultiplier}×"
                 val notif = buildNotification(
-                    "⚡ Nexus FrameGen v3.3 (${currentMultiplier}×)",
-                    "พร้อมแทรกเฟรมแบบประหยัด GPU 10× (พักอัตโนมัติเมื่ออยู่นอกเกม)"
+                    "⚡ Nexus Always-On FrameGen v3.5 ($modeLabel)",
+                    com.nexus.androidoptimizer.ui.NexusLocale.t("ทำงานเรียลไทม์ตลอดเวลา ไม่มีตัดรอบเฟรมต่ำ", "Real-time Always-On (zero low-FPS cutoff)")
                 )
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
@@ -579,13 +593,20 @@ class NexusFrameGenService : Service() {
                             tempCelsius = tempC,
                         )
                         val title = when {
-                            pausedOutside -> "⏸ Nexus FrameGen พักอยู่ (นอกเกม • 0% GPU)"
-                            fg.bypassReason == NexusFrameGenRenderer.BYPASS_LOW_FPS ->
-                                "🛡️ พัก FG คืน GPU ให้เกม (แท้ ${fg.realFps.toInt()} FPS)"
-                            fg.bypassActive ->
-                                "✓ เกมลื่นเต็มจอ (แท้ ${fg.realFps.toInt()} FPS • 0% GPU)"
+                            pausedOutside -> com.nexus.androidoptimizer.ui.NexusLocale.t(
+                                "⏸ Nexus FrameGen พักอยู่ (นอกเกม • 0% GPU)",
+                                "⏸ Nexus FrameGen paused (outside game)"
+                            )
+                            fg.bypassReason == NexusFrameGenRenderer.BYPASS_THERMAL -> com.nexus.androidoptimizer.ui.NexusLocale.t(
+                                "🛡️ พักกันเครื่องร้อนจัด (${fg.realFps.toInt()} FPS)",
+                                "🛡️ Thermal Safety Pause (${fg.realFps.toInt()} FPS)"
+                            )
+                            fg.bypassActive -> com.nexus.androidoptimizer.ui.NexusLocale.t(
+                                "✓ เกมลื่นเต็มจอแล้ว (แท้ ${fg.realFps.toInt()} FPS)",
+                                "✓ Maxed Display Hz (${fg.realFps.toInt()} real FPS)"
+                            )
                             else ->
-                                String.format(Locale.US, "⚡ Nexus FrameGen %d× • %.0f→%.0f FPS", fg.effectiveMultiplier, fg.realFps, fg.generatedFps)
+                                String.format(Locale.US, "⚡ Always-On FG %d× • %.0f→%.0f FPS", fg.effectiveMultiplier, fg.realFps, fg.generatedFps)
                         }
                         updateNotification(title, fg.statusTh)
                     } else {

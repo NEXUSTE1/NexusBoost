@@ -1,6 +1,9 @@
 package com.nexus.androidoptimizer
 
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
@@ -11,13 +14,18 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.nexus.androidoptimizer.databinding.ActivityMainBinding
+import com.nexus.androidoptimizer.framegen.NexusFrameGenAccessibilityService
 import com.nexus.androidoptimizer.nexus.NexusNative
 import com.nexus.androidoptimizer.system.FramePacingMonitor
+import com.nexus.androidoptimizer.ui.NexusLocale
+import com.nexus.androidoptimizer.ui.NexusLocale.t
 import com.nexus.androidoptimizer.ui.OptimizerViewModel
+import com.nexus.androidoptimizer.ui.UsageGuideDialog
 import com.nexus.androidoptimizer.ui.fragments.DashboardFragment
 import com.nexus.androidoptimizer.ui.fragments.GameTurboFragment
 import com.nexus.androidoptimizer.ui.fragments.NexusEngineFragment
 import com.nexus.androidoptimizer.ui.fragments.SystemHubFragment
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 class MainActivity : FragmentActivity() {
@@ -30,6 +38,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        NexusLocale.init(this)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -41,11 +50,22 @@ class MainActivity : FragmentActivity() {
 
         lifecycle.addObserver(frameMonitor)
 
-        val engineTag = if (NexusNative.isNativeLoaded) "v${BuildConfig.VERSION_NAME} • อัปเดต" else "v${BuildConfig.VERSION_NAME} REF"
-        binding.tvNativeBadge.text = engineTag
         binding.tvNativeBadge.setOnClickListener {
             showTab(TAG_ENGINE)
             viewModel.checkForAppUpdate()
+        }
+
+        binding.btnLangSwitch.setOnClickListener {
+            val next = NexusLocale.toggle(this)
+            Toast.makeText(
+                this,
+                if (next == NexusLocale.LANG_EN) "Language switched to English" else "เปลี่ยนภาษาเป็นภาษาไทยแล้ว",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+
+        binding.btnUsageGuide.setOnClickListener {
+            openInteractiveGuide()
         }
 
         if (savedInstanceState == null) {
@@ -62,18 +82,55 @@ class MainActivity : FragmentActivity() {
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.uiState.collect { state ->
-                    state.telemetry?.let { t ->
+                combine(viewModel.uiState, NexusLocale.langFlow) { state, _ -> state }.collect { state ->
+                    binding.btnLangSwitch.text = if (NexusLocale.isEnglish()) "EN ⇄ TH" else "TH ⇄ EN"
+                    binding.btnUsageGuide.text = t("📖 คู่มือ", "📖 Guide")
+                    binding.tvTabDashboard.text = t("แดชบอร์ด", "Dashboard")
+                    binding.tvTabApps.text = t("เร่งเกม", "Game Boost")
+                    binding.tvTabTweaks.text = t("แอป & OS", "Apps & OS")
+                    binding.tvTabEngine.text = t("NX3", "NX3")
+
+                    state.telemetry?.let { tel ->
                         val autoStr = if (state.autoBoostEnabled) " • Auto ON" else ""
-                        binding.tvHeaderDevice.text = "${t.deviceModel} • ${t.androidVersionLabel}$autoStr"
+                        binding.tvHeaderDevice.text = "${tel.deviceModel} • ${tel.androidVersionLabel}$autoStr"
                     }
-                    if (state.updateInfo?.hasUpdate == true) {
-                        binding.tvNativeBadge.text = "ใหม่ v${state.updateInfo.latestVersion}!"
+                    binding.tvNativeBadge.text = if (state.updateInfo?.hasUpdate == true) {
+                        t("ใหม่ v${state.updateInfo.latestVersion}!", "New v${state.updateInfo.latestVersion}!")
+                    } else if (NexusNative.isNativeLoaded) {
+                        "v${BuildConfig.VERSION_NAME}"
+                    } else {
+                        "v${BuildConfig.VERSION_NAME} REF"
                     }
                     viewModel.optimizerEngine.applyWindowPerformanceHints(this@MainActivity, state.selectedMode)
                 }
             }
         }
+    }
+
+    fun openInteractiveGuide() {
+        val st = viewModel.uiState.value
+        val curHz = st.telemetry?.displayRefreshHz?.toInt() ?: 60
+        val maxHz = st.telemetry?.maxSupportedRefreshHz?.toInt() ?: curHz
+        UsageGuideDialog.show(
+            context = this,
+            curHz = curHz,
+            maxHz = maxHz,
+            onConnectShizuku = {
+                showTab(TAG_GAME_OC)
+                viewModel.connectShizuku(this)
+            },
+            onUnlockMaxHz = {
+                showTab(TAG_GAME_OC)
+                viewModel.unlockMaxRefreshRate()
+            },
+            onStartZeroLag = {
+                showTab(TAG_GAME_OC)
+                val canHud = NexusFrameGenAccessibilityService.isConnected ||
+                    Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+                    Settings.canDrawOverlays(this)
+                viewModel.runZeroLagNativeBoost(enableFloatingHud = canHud)
+            }
+        )
     }
 
     override fun onStart() {
@@ -141,8 +198,8 @@ class MainActivity : FragmentActivity() {
             Triple(TAG_SYSTEM_HUB, binding.ivTabTweaks, binding.tvTabTweaks),
             Triple(TAG_ENGINE, binding.ivTabEngine, binding.tvTabEngine),
         )
-        for ((t, iv, tv) in tabs) {
-            val c = if (t == tag) activeColor else inactiveColor
+        for ((tabTag, iv, tv) in tabs) {
+            val c = if (tabTag == tag) activeColor else inactiveColor
             iv.setColorFilter(c)
             tv.setTextColor(c)
         }

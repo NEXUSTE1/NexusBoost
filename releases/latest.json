@@ -1,9 +1,9 @@
 {
-  "version": "3.3.0",
-  "versionCode": 330,
-  "apkUrl": "https://raw.githubusercontent.com/NEXUSTE1/NexusBoost/main/releases/NexusBoost-v3.3.0-release.apk",
-  "sha256": "6a835378fd6fc3aa2b5086172425517896cf0353ed4aba613397a3c665ecf088",
-  "sizeBytes": 752605,
-  "releasePageUrl": "https://github.com/NEXUSTE1/NexusBoost/releases/tag/v3.3.0",
-  "releaseNotes": "• ใหม่! โหมดแรงสุดไร้ดีเลย์ (Zero-Lag Native Boost) แนะนำสำหรับ Roblox & Minecraft: ภาพคมแท้ 100%, ไร้ดีเลย์หันจอ, 0% Overlay แย่ง GPU Mali-G57 + ล็อกจอ 90/120Hz + PowerHAL Fixed-Perf + Game Mode Performance ในปุ่มเดียว\n• แก้ต้นตอแลค 5 FPS & หันจอสั่นใน FrameGen v3.3: ลดโหลด GPU ลง 10× (เหลือ 1-Fetch/3-Fetch + HWC Hardware Upscale + ข้ามการวาดซ้ำ), ย้ายการอ่านเซนเซอร์ออกจาก GL Thread, ใช้ Time-Based Monotonic Pacer คุมจังหวะเรียบไม่สั่น และ True 0% GPU Bypass พร้อม Hysteresis\n• กำจัดอาการสะดุดทุก 15 วินาทีขณะเล่นเกม: ยกเลิกการรัน cmd game reset และ force-stop ซ้ำระหว่างอยู่ในเกม + ปรับลดการเช็ก Shizuku เป็น 3.5 วินาที\n• แก้ป้าย HUD ขัดแย้ง (5 FPS แต่ขึ้น ลื่นแล้ว) ให้แสดงสถานะตรงจริง + อัปเกรด UI Glassmorphic โทนมืดขอบเรืองแสงใหม่ทั้งแอป!"
+  "version": "3.5.0",
+  "versionCode": 350,
+  "apkUrl": "https://raw.githubusercontent.com/NEXUSTE1/NexusBoost/main/releases/NexusBoost-v3.5.0-release.apk",
+  "sha256": "899766130726511e65047e35ac10673c9555c5a497b12cfd6e81b52aa812998d",
+  "sizeBytes": 769658,
+  "releasePageUrl": "https://github.com/NEXUSTE1/NexusBoost/releases/tag/v3.5.0",
+  "releaseNotes": "• Always-On Real-Time FrameGen v3.5 (ไม่มีตัดรอบเฟรมต่ำ!): ขับเคลื่อนด้วยฟังก์ชัน NX3 ใหม่ nx3FrameSlots สร้างเฟรมต่อเนื่อง 2×–6× จนเต็ม Hz หน้าจอแม้เกมวิ่ง 5–15 FPS (โหมด Auto 2–6× / 2× / 3×)\n• แก้บั๊ก GLSL ES 3.0 บน Mali-G57 + คมชัดพิเศษ: แก้ reversed smoothstep ทั้งหมดเป็น 1.0 - smoothstep(lo, hi, x), อัปเกรดทุกเชดเดอร์เป็น precision highp float, เพิ่มระยะตรวจจับหันกล้องกว้าง ±120px, เทคนิค Dominant-Frame Anti-Ghost Warp และ Luma-Clamped Micro-Sharpen ไร้ขอบสีเพี้ยน\n• เพิ่มระบบสลับภาษา ไทย ⇄ อังกฤษ (TH/EN) แบบเรียลไทม์ทั้งแอป (รวมแถบลอย HUD และแจ้งเตือน)\n• เพิ่มคู่มือสอนวิธีใช้งานแบบ Interactive (📖 คู่มือ / Guide) เช็กสถานะ Shizuku, ทึบ 100%, Overlay, Hz แบบสดๆ พร้อมแนวทางตั้งค่า Roblox & Minecraft\n• อัปเกรด Max Native Boost เพิ่ม ART speed-profile compile + am kill-all เร่ง FPS แท้ให้ลื่นขึ้นจริง!"
 }

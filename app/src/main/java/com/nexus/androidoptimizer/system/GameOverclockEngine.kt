@@ -669,9 +669,13 @@ class GameOverclockEngine(private val context: Context) {
             append("settings put global transition_animation_scale 0.5 2>/dev/null; ")
             append("settings put global animator_duration_scale 0.5 2>/dev/null; ")
             append("cmd power set-fixed-performance-mode-enabled true 2>/dev/null; ")
+            append("am kill-all 2>/dev/null; ")
             for (pkg in targetPkgs) {
                 rememberOptimizedPackage(pkg)
                 append("cmd game mode performance $pkg 2>/dev/null; ")
+            }
+            for (pkg in targetPkgs.filter { isFeaturedGame(it) }.take(2)) {
+                append("cmd package compile -m speed-profile $pkg >/dev/null 2>&1; ")
             }
             append("echo NEXUS_ZEROLAG_OK")
         }
@@ -680,31 +684,44 @@ class GameOverclockEngine(private val context: Context) {
             .ifBlank { "Roblox / Minecraft" }
 
         if (priv.hasShizukuAccess || ShizukuBridge.isReady()) {
-            val res = ShizukuBridge.execShell(script, timeoutSec = 7)
+            val res = ShizukuBridge.execShell(script, timeoutSec = 14)
             val ok = res.output.contains("NEXUS_ZEROLAG_OK") || res.success
             return@withContext if (ok) {
                 TweakActionResult(
                     true,
-                    "🚀 เปิด Zero-Lag Native Boost สำเร็จ!\n" +
-                        "• จอคมชัดแท้ 100% (ไร้เบลอ • ไร้ดีเลย์หันจอ • 0% Overlay แย่ง GPU)\n" +
-                        "• ล็อกจอ ${maxHzInt} Hz + PowerHAL Fixed-Perf ON + ปิดประหยัดแบต\n" +
-                        "• ตั้งค่า Game Mode Performance ให้: $gameNames"
+                    com.nexus.androidoptimizer.ui.NexusLocale.t(
+                        "🚀 เร่งเครื่องเต็มสปีดสำเร็จ!\n" +
+                            "• จอคมชัดแท้ 100% + ล็อก ${maxHzInt} Hz + PowerHAL Fixed-Perf ON + ปิดประหยัดแบต\n" +
+                            "• Game Mode Performance + ART Speed-Profile + เคลียร์พื้นหลังให้: $gameNames",
+                        "🚀 Max Performance Boost Applied!\n" +
+                            "• 100% Native Sharpness + ${maxHzInt} Hz Lock + PowerHAL Fixed-Perf + Battery Saver OFF\n" +
+                            "• Game Mode Performance + ART Speed-Profile + Background Trim for: $gameNames"
+                    )
                 )
             } else {
-                TweakActionResult(false, "สั่ง Shizuku ไม่สมบูรณ์: ${res.output.take(120)}")
+                TweakActionResult(false, "Shizuku error: ${res.output.take(120)}")
             }
         }
         if (priv.hasRootAccess) {
-            val ok = runRootShell(script, timeoutSec = 6L)
+            val ok = runRootShell(script, timeoutSec = 12L)
             return@withContext if (ok) {
-                TweakActionResult(true, "🚀 เปิด Zero-Lag Native Boost ผ่าน Root สำเร็จ (${maxHzInt} Hz • คมชัด 100%)!")
+                TweakActionResult(
+                    true,
+                    com.nexus.androidoptimizer.ui.NexusLocale.t(
+                        "🚀 เร่งเครื่องเต็มสปีดผ่าน Root สำเร็จ (${maxHzInt} Hz • คมชัด 100%)!",
+                        "🚀 Max Performance Boost applied via Root (${maxHzInt} Hz • 100% Sharp)!"
+                    )
+                )
             } else {
-                TweakActionResult(false, "คำสั่ง Root ไม่ผ่าน")
+                TweakActionResult(false, "Root command failed")
             }
         }
         TweakActionResult(
             false,
-            "เคลียร์ RAM และปรับโหมดเกมแล้ว — เชื่อมต่อ Shizuku ด้านล่างเพื่อล็อก ${maxHzInt}Hz + PowerHAL + Game Mode Performance เต็มรูปแบบ!",
+            com.nexus.androidoptimizer.ui.NexusLocale.t(
+                "เคลียร์ RAM และปรับโหมดเกมแล้ว — เชื่อมต่อ Shizuku ด้านล่างเพื่อล็อก ${maxHzInt}Hz + PowerHAL + ART Speed เต็มรูปแบบ!",
+                "RAM trimmed — connect Shizuku below to unlock ${maxHzInt}Hz + PowerHAL + ART Speed!"
+            ),
             requiresAdbOrRoot = true
         )
     }

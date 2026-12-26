@@ -951,4 +951,42 @@ object NexusNative {
         outPlan[3] = storageHealth; outPlan[4] = 50L; outPlan[5] = mask
         return overall
     }
+
+    /**
+     * Pure Zero-Effect Always-On Adaptive Frame Slot Planner compiled from Nexus v3.3 (`nx3FrameSlots`).
+     * Supports 0=Auto Smooth (2..6x continuous up to display Hz, ZERO low-FPS cutoff!), 2=2x, 3=3x.
+     */
+    fun planFrameSlots(
+        realFps: Float,
+        targetHz: Float,
+        requestedMode: Int,
+        submissionUs: Long,
+        thermalStatus: Int,
+    ): Int {
+        val fps10 = (realFps * 10f).toLong().coerceIn(0L, 2400L)
+        val hz10 = (targetHz * 10f).toLong().coerceIn(600L, 2400L)
+        val req = requestedMode.toLong().coerceIn(0L, 6L)
+        val cost = submissionUs.coerceIn(0L, 1_000_000L)
+        val therm = thermalStatus.toLong().coerceIn(0L, 3L)
+
+        if (Nx3Native.isLoaded) {
+            try {
+                return Nx3Native.nx3FrameSlots(fps10, hz10, req, cost, therm).toInt().coerceIn(1, 6)
+            } catch (_: Throwable) {
+            }
+        }
+        // Exact JVM mirror of nx3FrameSlots
+        var slots = if (req == 0L || req >= 4L) {
+            val safeFps = maxOf(fps10, 50L)
+            val need = (hz10 + safeFps - 1L) / safeFps
+            val cap = if (req == 4L) 4L else 6L
+            minOf(clamp(need, 2L, 6L), cap)
+        } else {
+            clamp(req, 1L, 3L)
+        }
+        if (therm >= 2L || cost > 7500L) slots = minOf(slots, 3L)
+        if (cost > 11000L) slots = minOf(slots, 2L)
+        if (therm >= 3L || fps10 * 100L >= hz10 * 94L) slots = 1L
+        return slots.toInt().coerceIn(1, 6)
+    }
 }

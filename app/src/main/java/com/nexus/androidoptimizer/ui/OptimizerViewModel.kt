@@ -164,7 +164,10 @@ class OptimizerViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun selectFrameGenMultiplier(mult: Int) {
-        val safe = mult.coerceIn(2, 3)
+        val safe = when (mult) {
+            2, 3 -> mult
+            else -> 0
+        }
         val app = getApplication<Application>()
         FrameGenStateHolder.setPreferredMultiplier(app, safe)
         _uiState.update { it.copy(frameGenMultiplier = safe) }

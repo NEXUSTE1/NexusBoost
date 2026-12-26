@@ -5,8 +5,12 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.nexus.androidoptimizer.R
 import com.nexus.androidoptimizer.databinding.FragmentSystemHubBinding
+import kotlinx.coroutines.launch
 
 class SystemHubFragment : Fragment() {
 
@@ -31,6 +35,15 @@ class SystemHubFragment : Fragment() {
 
         binding.subTabTweaks.setOnClickListener { showSub(SUB_TWEAKS) }
         binding.subTabWhitelist.setOnClickListener { showSub(SUB_WHITELIST) }
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                com.nexus.androidoptimizer.ui.NexusLocale.langFlow.collect {
+                    binding.subTabTweaks.text = com.nexus.androidoptimizer.ui.NexusLocale.t("ปรับแต่ง OS", "OS Tweaks")
+                    binding.subTabWhitelist.text = com.nexus.androidoptimizer.ui.NexusLocale.t("แอป & Whitelist", "Apps & Whitelist")
+                }
+            }
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

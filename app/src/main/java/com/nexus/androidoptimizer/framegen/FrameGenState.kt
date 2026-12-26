@@ -1,38 +1,39 @@
 package com.nexus.androidoptimizer.framegen
 
 import android.content.Context
+import com.nexus.androidoptimizer.ui.NexusLocale.t
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 data class FrameGenLiveState(
     val active: Boolean = false,
-    val multiplier: Int = 2,
+    val multiplier: Int = 0, // 0 = Auto Smooth (2x..6x Always-On), 2 = 2x, 3 = 3x
     val effectiveMultiplier: Int = 1,
-    val flowQualityFast: Boolean = false, // Default FALSE = Crisp 1920p Sharp mode!
+    val flowQualityFast: Boolean = false, // FALSE = Crisp 1920p Sharp + Luma Detail
     val realFps: Float = 0f,
     val generatedFps: Float = 0f,
     val p95FrameUs: Long = 16_667L,
     val fpsDropLevel: Int = 0, // 0=smooth, 1=drop, 2=severe drop
     val fpsDropEvents: Int = 0,
     val bypassActive: Boolean = false,
-    val bypassReason: String = "", // "", "SMOOTH", "LOW_FPS", "THERMAL", "GPU_LOAD", "WAIT_GAME"
+    val bypassReason: String = "", // "", "SMOOTH", "THERMAL", "WAIT_GAME"
     val fullOpacityTrustedMode: Boolean = false,
     val captureWidth: Int = 0,
     val captureHeight: Int = 0,
     val gpuPassMs: Float = 0f,
-    val statusTh: String = "ปิด FrameGen อยู่ (แนะนำใช้ Zero-Lag Native Boost เป็นหลัก)",
+    val statusTh: String = "พร้อมทำงาน • Always-On FrameGen v3.5 (ไม่มีตัดรอบเฟรมต่ำ)",
     val lastErrorTh: String? = null,
 )
 
 /**
- * Shared state & user preferences for Nexus v3.3 Ultra-Light Optical-Flow FrameGen
+ * Shared state & user preferences for Nexus v3.5 Always-On Crisp Optical-Flow FrameGen
  * and the Zero-Overhead Floating FPS / Drop Monitor HUD.
  */
 object FrameGenStateHolder {
     private const val PREFS = "nexus_framegen_prefs"
-    private const val KEY_MULT = "fg_multiplier"
-    private const val KEY_FAST_FLOW = "fg_fast_flow_v33"
+    private const val KEY_MULT = "fg_multiplier_v35"
+    private const val KEY_FAST_FLOW = "fg_fast_flow_v35"
     private const val KEY_HUD_ENABLED = "fg_hud_enabled"
 
     private val _liveState = MutableStateFlow(FrameGenLiveState())
@@ -42,7 +43,10 @@ object FrameGenStateHolder {
         _liveState.value = transform(_liveState.value)
     }
 
-    fun resetInactive(statusTh: String = "ปิด FrameGen อยู่ (ใช้ Zero-Lag Boost ได้เลย)", errorTh: String? = null) {
+    fun resetInactive(
+        statusTh: String = t("ปิด FrameGen อยู่ • พร้อมทำงาน Always-On v3.5", "FrameGen Off • Ready for Always-On v3.5"),
+        errorTh: String? = null
+    ) {
         val cur = _liveState.value
         _liveState.value = FrameGenLiveState(
             active = false,
@@ -53,16 +57,25 @@ object FrameGenStateHolder {
         )
     }
 
-    fun getPreferredMultiplier(context: Context): Int =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_MULT, 2).coerceIn(2, 3)
+    /** 0 = Auto Smooth (2x..6x Always-On up to display Hz), 2 = 2x, 3 = 3x. Default = 0 (Auto Smooth). */
+    fun getPreferredMultiplier(context: Context): Int {
+        val v = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_MULT, 0)
+        return when (v) {
+            0, 2, 3 -> v
+            else -> 0
+        }
+    }
 
     fun setPreferredMultiplier(context: Context, mult: Int) {
-        val safe = mult.coerceIn(2, 3)
+        val safe = when (mult) {
+            2, 3 -> mult
+            else -> 0
+        }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_MULT, safe).apply()
         update { it.copy(multiplier = safe) }
     }
 
-    /** Default FALSE in v3.3 = Sharp 1920p mode (only ~8% Mali-G57 GPU with new 1-fetch/3-fetch shader!). */
+    /** Default FALSE in v3.5 = Sharp 1920p + Halo-Free Luma Detail Sharpen! */
     fun isFastFlowMode(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_FAST_FLOW, false)
 

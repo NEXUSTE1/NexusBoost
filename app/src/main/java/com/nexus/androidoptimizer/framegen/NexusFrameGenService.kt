@@ -29,7 +29,9 @@ import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 import com.nexus.androidoptimizer.MainActivity
 import com.nexus.androidoptimizer.R
+import com.nexus.androidoptimizer.system.GameOverclockEngine
 import com.nexus.androidoptimizer.system.NexusAutoBoostService
+import com.nexus.androidoptimizer.system.ShizukuBridge
 import com.nexus.androidoptimizer.system.SystemTelemetryReader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,16 +44,16 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 
 /**
- * Android 14-16 Compliant Foreground Service hosting:
- * 1) Real-Time OpenGL ES 3.0 Optical-Flow Frame Generation (`MediaProjection` + GPU `TextureView` overlay)
- * 2) Standalone Floating FPS & FPS-Drop Monitor HUD (works even without MediaProjection!)
+ * Android 14-16 Compliant Foreground Service hosting Real-Time Optical-Flow FrameGen + Floating FPS HUD.
  *
- * Touch-Passthrough Safety on Android 12-16:
- * - If user enabled optional `NexusFrameGenAccessibilityService`: hosts a trusted
- *   `TYPE_ACCESSIBILITY_OVERLAY` at 100% full opacity (`alpha = 1.0f`) with full touch passthrough.
- * - Otherwise (default instant mode): hosts a `TYPE_APPLICATION_OVERLAY` `TextureView` with
- *   `FLAG_NOT_TOUCHABLE | FLAG_NOT_FOCUSABLE` and `alpha <= InputManager.maximumObscuringOpacityForTouch - 0.02f`
- *   (~0.78f), guaranteeing 100% reliable touch passthrough without needing Accessibility!
+ * v3.1.1 Anti-Dim / Anti-Mirror / 90Hz Lock Fixes:
+ * 1. Overlay starts at `alpha = 0f` (100% invisible -> zero dim screen on Recents/Home/Nexus Boost,
+ *    zero recursive Hall-of-Mirrors capture!).
+ * 2. Listens to Android 14-16 `MediaProjection.Callback.onCapturedContentVisibilityChanged(isVisible)`
+ *    AND foreground package gate (never shows overlay over Nexus Boost, Launcher/Home, Recents, or Settings!).
+ * 3. Sets `lp.preferredRefreshRate = maxHz` and `lp.preferredDisplayModeId` so HyperOS 3 keeps the screen
+ *    at 90Hz/120Hz instead of dropping back to 60Hz.
+ * 4. Passes exact full-display `(width, height)` into `NexusFrameGenRenderer` before `start()`.
  */
 class NexusFrameGenService : Service() {
 
@@ -64,14 +66,24 @@ class NexusFrameGenService : Service() {
 
     private var overlayWm: WindowManager? = null
     private var overlayTextureView: TextureView? = null
+    private var overlayLayoutParams: WindowManager.LayoutParams? = null
+    private var activeVisibleAlpha: Float = 0.78f
+    private var overlayCurrentlyVisible: Boolean = false
+
     private var hud: FloatingFpsHud? = null
     private var hudSyncJob: Job? = null
     private var telemetryReader: SystemTelemetryReader? = null
+    private var ocEngine: GameOverclockEngine? = null
 
     private var currentMultiplier: Int = 2
     private var currentFastFlow: Boolean = true
     private var frameGenRunning: Boolean = false
     private var hudOnlyRunning: Boolean = false
+
+    @Volatile private var capturedContentVisible: Boolean = true
+    @Volatile private var foregroundAllowedForOverlay: Boolean = false
+    private var lastShizukuFgCheckMs: Long = 0L
+    private var cachedFgPkg: String? = null
 
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() {
@@ -86,11 +98,17 @@ class NexusFrameGenService : Service() {
                 renderer?.updateCaptureSize(width, height)
             }
         }
+
+        override fun onCapturedContentVisibilityChanged(isVisible: Boolean) {
+            capturedContentVisible = isVisible
+            applyRenderGate()
+        }
     }
 
     override fun onCreate() {
         super.onCreate()
         telemetryReader = SystemTelemetryReader(this)
+        ocEngine = GameOverclockEngine(this)
         createNotificationChannel()
     }
 
@@ -163,10 +181,9 @@ class NexusFrameGenService : Service() {
                     return START_NOT_STICKY
                 }
 
-                // Android 14-16 STRICT RULE: startForeground(MEDIA_PROJECTION) MUST precede getMediaProjection()!
                 val notif = buildNotification(
                     "⚡ Nexus FrameGen ${currentMultiplier}× กำลังทำงาน",
-                    "แทรกเฟรมเรียลไทม์ด้วย Mali GLES 3.0 Optical Flow + ตรวจ FPS ตก"
+                    "รอเข้าเกม (ซ่อนหน้าต่างซ้อนอัตโนมัติเมื่ออยู่นอกเกม)"
                 )
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
@@ -197,15 +214,16 @@ class NexusFrameGenService : Service() {
             return
         }
 
-        // Android 14-16 STRICT RULE: registerCallback MUST precede createVirtualDisplay()!
         mp.registerCallback(projectionCallback, mainHandler)
         mediaProjection = mp
         frameGenRunning = true
+        capturedContentVisible = true
+        foregroundAllowedForOverlay = false
+        overlayCurrentlyVisible = false
 
-        val (rawW, rawH, densityDpi, maxHz) = queryDisplayInfo()
-        val (capW, capH) = NexusFrameGenRenderer.scaleForMaliBandwidth(rawW, rawH)
+        val dispInfo = queryDisplayInfo()
+        val (capW, capH) = NexusFrameGenRenderer.scaleForMaliBandwidth(dispInfo.w, dispInfo.h)
 
-        // Attach fullscreen touch-passthrough TextureView overlay on main thread
         val a11y = NexusFrameGenAccessibilityService.instance
         val useTrustedA11y = a11y != null
         val targetWm = a11y?.getOverlayWindowManager()
@@ -225,11 +243,7 @@ class NexusFrameGenService : Service() {
             else -> @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
         }
 
-        val safeAlpha = if (useTrustedA11y) {
-            1.0f
-        } else {
-            resolveSafeTouchPassthroughAlpha()
-        }
+        activeVisibleAlpha = if (useTrustedA11y) 1.0f else resolveSafeTouchPassthroughAlpha()
 
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -243,7 +257,13 @@ class NexusFrameGenService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            alpha = safeAlpha
+            // CRITICAL: start at alpha = 0f so there is ZERO dim/black screen or mirror while outside game!
+            alpha = 0f
+            // Request max display refresh rate (90Hz / 120Hz) so HyperOS doesn't drop screen back to 60Hz!
+            preferredRefreshRate = dispInfo.maxHz
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && dispInfo.maxModeId > 0) {
+                preferredDisplayModeId = dispInfo.maxModeId
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
@@ -253,14 +273,19 @@ class NexusFrameGenService : Service() {
             override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
                 val r = NexusFrameGenRenderer(
                     outputSurfaceTexture = surface,
+                    initialOutputW = width,
+                    initialOutputH = height,
                     initialCaptureW = capW,
                     initialCaptureH = capH,
-                    displayRefreshHz = maxHz,
+                    displayRefreshHz = dispInfo.maxHz,
                     fullOpacityTrustedMode = useTrustedA11y,
                     onInputSurfaceReady = { inputSurface: Surface, cw: Int, ch: Int ->
                         mainHandler.post {
-                            attachVirtualDisplay(mp, inputSurface, cw, ch, densityDpi)
+                            attachVirtualDisplay(mp, inputSurface, cw, ch, dispInfo.dpi)
                         }
+                    },
+                    onOverlayVisibilitySuggested = { show ->
+                        mainHandler.post { setOverlayAlphaVisible(show) }
                     },
                     onFatalError = { errMsg ->
                         mainHandler.post {
@@ -269,9 +294,9 @@ class NexusFrameGenService : Service() {
                         }
                     }
                 )
-                r.updateOutputSize(width, height)
                 renderer = r
                 r.start(currentMultiplier, currentFastFlow)
+                applyRenderGate()
             }
 
             override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
@@ -279,7 +304,7 @@ class NexusFrameGenService : Service() {
                 val (newCapW, newCapH) = NexusFrameGenRenderer.scaleForMaliBandwidth(width, height)
                 renderer?.updateCaptureSize(newCapW, newCapH)
                 try {
-                    virtualDisplay?.resize(newCapW, newCapH, densityDpi)
+                    virtualDisplay?.resize(newCapW, newCapH, dispInfo.dpi)
                 } catch (_: Throwable) {
                 }
             }
@@ -297,6 +322,7 @@ class NexusFrameGenService : Service() {
             targetWm.addView(tv, lp)
             overlayWm = targetWm
             overlayTextureView = tv
+            overlayLayoutParams = lp
         } catch (t: Throwable) {
             stopFrameGenInternal("สร้างหน้าต่างซ้อน FrameGen ไม่สำเร็จ", t.localizedMessage)
             return
@@ -310,14 +336,48 @@ class NexusFrameGenService : Service() {
                 fullOpacityTrustedMode = useTrustedA11y,
                 captureWidth = capW,
                 captureHeight = capH,
-                statusTh = "⚡ กำลังเปิด NX3 Optical-Flow ${currentMultiplier}× (รอภาพจากเกม...)",
+                statusTh = "⏸ พร้อมแล้ว! สลับเข้าเกมได้เลย (ซ่อน Overlay อัตโนมัติตอนอยู่นอกเกม)",
                 lastErrorTh = null,
             )
         }
 
-        // Always show compact draggable FPS + Stop Pill above the game!
         ensureHudVisible()
         startHudSyncLoop()
+    }
+
+    private fun setOverlayAlphaVisible(visible: Boolean) {
+        val wantVisible = visible && frameGenRunning && capturedContentVisible && foregroundAllowedForOverlay
+        if (wantVisible == overlayCurrentlyVisible) return
+        val tv = overlayTextureView ?: return
+        val lp = overlayLayoutParams ?: return
+        val wm = overlayWm ?: return
+        lp.alpha = if (wantVisible) activeVisibleAlpha else 0f
+        try {
+            wm.updateViewLayout(tv, lp)
+            overlayCurrentlyVisible = wantVisible
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun applyRenderGate() {
+        val allowed = frameGenRunning && capturedContentVisible && foregroundAllowedForOverlay
+        renderer?.setRenderAllowed(allowed)
+        if (!allowed) {
+            mainHandler.post { setOverlayAlphaVisible(false) }
+        }
+    }
+
+    private fun isNonGameSystemUiPackage(pkg: String): Boolean {
+        if (pkg == packageName) return true
+        val lower = pkg.lowercase(Locale.US)
+        return lower.contains("launcher") ||
+            lower.contains("miui.home") ||
+            lower.contains("systemui") ||
+            lower.contains("settings") ||
+            lower.contains("permissioncontroller") ||
+            lower.contains("packageinstaller") ||
+            lower.contains("nexus.androidoptimizer") ||
+            lower == "android"
     }
 
     private fun attachVirtualDisplay(mp: MediaProjection, inputSurface: Surface, w: Int, h: Int, dpi: Int) {
@@ -352,7 +412,7 @@ class NexusFrameGenService : Service() {
         return 0.78f
     }
 
-    private fun queryDisplayInfo(): QuadDisplay {
+    private fun queryDisplayInfo(): DisplayInfoData {
         val wm = getSystemService(Context.WINDOW_SERVICE) as? WindowManager
         val dm = DisplayMetrics()
         @Suppress("DEPRECATION")
@@ -361,26 +421,33 @@ class NexusFrameGenService : Service() {
         val h = dm.heightPixels.coerceAtLeast(720)
         val dpi = dm.densityDpi.coerceIn(160, 640)
         var maxHz = 60f
+        var maxModeId = 0
         try {
             @Suppress("DEPRECATION")
             val disp = wm?.defaultDisplay
             if (disp != null) {
                 maxHz = disp.refreshRate.coerceAtLeast(60f)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    val curMode = disp.mode
                     for (m in disp.supportedModes) {
-                        if (m.refreshRate > maxHz) maxHz = m.refreshRate
+                        if (m.physicalWidth == curMode.physicalWidth &&
+                            m.physicalHeight == curMode.physicalHeight &&
+                            m.refreshRate >= maxHz
+                        ) {
+                            maxHz = m.refreshRate
+                            maxModeId = m.modeId
+                        }
                     }
                 }
             }
         } catch (_: Throwable) {
         }
-        return QuadDisplay(w, h, dpi, maxHz)
+        return DisplayInfoData(w, h, dpi, maxHz, maxModeId)
     }
 
     private fun ensureHudVisible() {
         if (hud == null) {
             hud = FloatingFpsHud(this) {
-                // 1-tap X button on floating pill cleanly stops FrameGen + HUD right from inside any game!
                 val stopIntent = Intent(this, NexusFrameGenService::class.java).apply { action = ACTION_STOP_ALL }
                 startService(stopIntent)
             }
@@ -400,24 +467,53 @@ class NexusFrameGenService : Service() {
         hudSyncJob = serviceScope.launch {
             while (isActive && (frameGenRunning || hudOnlyRunning)) {
                 try {
+                    // Check foreground app every 400ms to auto-hide FrameGen overlay whenever user leaves the game!
+                    if (frameGenRunning) {
+                        val now = System.currentTimeMillis()
+                        val usagePkg = ocEngine?.detectForegroundPackage()
+                        val fgPkg = when {
+                            usagePkg != null -> usagePkg
+                            ShizukuBridge.isReady() && (now - lastShizukuFgCheckMs >= 1000L) -> {
+                                lastShizukuFgCheckMs = now
+                                ShizukuBridge.detectForegroundPackageViaShizuku().also { cachedFgPkg = it }
+                            }
+                            else -> cachedFgPkg
+                        }
+                        val allowed = when {
+                            MainActivity.isInForeground -> false
+                            fgPkg != null -> !isNonGameSystemUiPackage(fgPkg)
+                            else -> capturedContentVisible
+                        }
+                        if (allowed != foregroundAllowedForOverlay) {
+                            foregroundAllowedForOverlay = allowed
+                            applyRenderGate()
+                        }
+                    }
+
                     val fg = FrameGenStateHolder.liveState.value
                     val auto = NexusAutoBoostService.liveStatus.value
                     val tempC = telemetryReader?.readSnapshot()?.tempCelsius
                     if (fg.active) {
+                        val pausedOutside = !foregroundAllowedForOverlay || !capturedContentVisible
                         hud?.updateMetrics(
-                            realFps = fg.realFps,
-                            generatedFps = fg.generatedFps,
+                            realFps = if (pausedOutside) null else fg.realFps,
+                            generatedFps = if (pausedOutside) null else fg.generatedFps,
                             multiplier = fg.effectiveMultiplier,
                             frameGenActive = true,
-                            fpsDropLevel = fg.fpsDropLevel,
-                            sourceTag = "NX3-FG",
+                            pausedOutsideGame = pausedOutside,
+                            fpsDropLevel = if (pausedOutside) 0 else fg.fpsDropLevel,
+                            sourceTag = if (fg.bypassActive) "BYPASS" else "NX3-FG",
                             tempCelsius = tempC,
                         )
-                        val title = String.format(
-                            Locale.US,
-                            "⚡ Nexus FrameGen %d× • %.0f→%.0f FPS",
-                            fg.effectiveMultiplier, fg.realFps, fg.generatedFps
-                        )
+                        val title = if (pausedOutside) {
+                            "⏸ Nexus FrameGen พักอยู่ (นอกเกม)"
+                        } else {
+                            String.format(
+                                Locale.US,
+                                "⚡ Nexus FrameGen %d× • %.0f→%.0f FPS",
+                                fg.effectiveMultiplier, fg.realFps, fg.generatedFps
+                            )
+                        }
                         updateNotification(title, fg.statusTh)
                     } else {
                         hud?.updateMetrics(
@@ -425,6 +521,7 @@ class NexusFrameGenService : Service() {
                             generatedFps = null,
                             multiplier = 1,
                             frameGenActive = false,
+                            pausedOutsideGame = false,
                             fpsDropLevel = auto.fpsDropLevel,
                             sourceTag = auto.fpsSource,
                             tempCelsius = tempC,
@@ -432,38 +529,33 @@ class NexusFrameGenService : Service() {
                     }
                 } catch (_: Throwable) {
                 }
-                delay(500L)
+                delay(400L)
             }
         }
     }
 
     private fun stopFrameGenInternal(statusTh: String, errorTh: String? = null) {
         frameGenRunning = false
-        try {
-            renderer?.stop()
-        } catch (_: Throwable) {
-        }
+        foregroundAllowedForOverlay = false
+        overlayCurrentlyVisible = false
+        try { renderer?.stop() } catch (_: Throwable) {}
         renderer = null
 
-        try {
-            virtualDisplay?.release()
-        } catch (_: Throwable) {
-        }
+        try { virtualDisplay?.release() } catch (_: Throwable) {}
         virtualDisplay = null
 
         try {
             mediaProjection?.unregisterCallback(projectionCallback)
             mediaProjection?.stop()
-        } catch (_: Throwable) {
-        }
+        } catch (_: Throwable) {}
         mediaProjection = null
 
         try {
             val tv = overlayTextureView
             if (tv != null) overlayWm?.removeViewImmediate(tv)
-        } catch (_: Throwable) {
-        }
+        } catch (_: Throwable) {}
         overlayTextureView = null
+        overlayLayoutParams = null
         overlayWm = null
 
         FrameGenStateHolder.resetInactive(statusTh, errorTh)
@@ -530,7 +622,7 @@ class NexusFrameGenService : Service() {
         }
     }
 
-    private data class QuadDisplay(val w: Int, val h: Int, val dpi: Int, val maxHz: Float)
+    private data class DisplayInfoData(val w: Int, val h: Int, val dpi: Int, val maxHz: Float, val maxModeId: Int)
 
     companion object {
         private const val CHANNEL_ID = "nexus_framegen_channel"

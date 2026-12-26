@@ -1,9 +1,9 @@
 {
-  "version": "3.1.0",
-  "versionCode": 310,
-  "apkUrl": "https://raw.githubusercontent.com/NEXUSTE1/NexusBoost/main/releases/NexusBoost-v3.1.0-release.apk",
-  "sha256": "87cf104984065f598c2b2309d58debaa69273540ac07a09222f2b1ae8ab3d0c3",
+  "version": "3.1.1",
+  "versionCode": 311,
+  "apkUrl": "https://raw.githubusercontent.com/NEXUSTE1/NexusBoost/main/releases/NexusBoost-v3.1.1-release.apk",
+  "sha256": "9ffcd066e076a1bfbd9eeb8c8d4a662e93662e097590ef38b456bf0ce445ffca",
   "sizeBytes": 733876,
-  "releasePageUrl": "https://github.com/NEXUSTE1/NexusBoost/releases/tag/v3.1.0",
-  "releaseNotes": "• เพิ่มระบบ Nexus Real-Time Frame Generation (NX3-FG 2× / 3×) สร้างเฟรมแทรกเรียลไทม์ด้วย OpenGL ES 3.0 FP16 Optical Flow บน GPU Mali-G57 + Bidirectional Warping + กันภาพซ้อน HUD/ปุ่มเกม (ไม่ต้อง Root / ไม่ต้องใช้ DLL)\n• แก้ระบบตรวจจับ FPS ตกบน Android 16 / HyperOS 3 ให้จับได้จริงทั้งตอนเปิดและปิด FrameGen (สแกนทุก BLAST layer + กรอง sentinel INT64_MAX + fallback gfxinfo framestats + ตรวจจับเกมหน้าจอตรงผ่าน Shizuku ไม่ต้องง้อ Usage Access) พร้อมสั่งกู้คืน RAM & PowerHAL ทันทีเมื่อ FPS ตก\n• เพิ่มแถบลอย Floating FPS & Drop Monitor HUD แสดง REAL → GEN FPS, อุณหภูมิ, แจ้งเตือนเฟรมตก และปุ่ม ✕ หยุดใน 1 แตะ\n• รองรับ Touch Passthrough อัตโนมัติ (Safe 78% ไม่ต้องเปิด Accessibility) และตัวเลือกเสริม Accessibility Overlay โหมดทึบแสง 100%"
+  "releasePageUrl": "https://github.com/NEXUSTE1/NexusBoost/releases/tag/v3.1.1",
+  "releaseNotes": "• แก้บั๊กจอซ้อนมุมซ้ายล่าง 1/4 ถาวร (ดึงขนาด EGLSurface เต็มจอ 2560×1600 จริงทุกเฟรม)\n• แก้บั๊กจอมืด/ดับและภาพซ้อนวนลูปตอนไม่ได้อยู่ในเกม (ซ่อน Overlay alpha=0 อัตโนมัติทันทีเมื่อสลับไปหน้า Home / Recents / Nexus Boost)\n• ยกเครื่องเอนจิน Optical Flow เป็น Coarse Block-Matching SAD + 3×3 Outlier Filter + Strict Monotonic Slot Pacing แก้อาการจอสั่นแรงและภาพแตกตอนหมุนกล้องเร็ว!\n• ล็อก preferredRefreshRate = 90Hz/120Hz บนหน้าต่าง Overlay ไม่ให้ HyperOS ลดจอเหลือ 60Hz + Auto-Bypass ซ่อน Overlay เมื่อเกมลื่นใกล้เต็ม Hz อยู่แล้ว\n• แก้แจ้งเตือน '⚠ ตกหนัก' ผิดพลาดด้วยการคำนวณค่า P95 จริง (ไม่ค้างจากเฟรมกระตุกเก่า) + ขยับแถบลอย FPS ไม่ให้ทับชื่อแอป"
 }

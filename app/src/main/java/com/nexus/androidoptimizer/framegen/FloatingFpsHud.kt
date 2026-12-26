@@ -50,6 +50,7 @@ class FloatingFpsHud(
         generatedFps: Float?,
         multiplier: Int,
         frameGenActive: Boolean,
+        pausedOutsideGame: Boolean = false,
         fpsDropLevel: Int,
         sourceTag: String,
         tempCelsius: Float?,
@@ -63,13 +64,21 @@ class FloatingFpsHud(
                 String.format(Locale.US, " • %.0f°C", tempCelsius)
             } else ""
 
+            if (frameGenActive && pausedOutsideGame) {
+                badgeView.text = "⏸ พัก"
+                badgeView.setTextColor(Color.parseColor("#94A3B8"))
+                fpsView.text = "NX3 FG (เข้าเกมเพื่อเริ่ม)$tempPart"
+                fpsView.setTextColor(Color.parseColor("#CBD5E1"))
+                return@post
+            }
+
             if (frameGenActive) {
                 val r = realFps?.toInt() ?: 0
                 val g = generatedFps?.toInt() ?: r
-                fpsView.text = if (r > 0) {
-                    "NX3 FG ${multiplier}×  $r → $g FPS$tempPart"
-                } else {
-                    "NX3 FG ${multiplier}×  รอภาพเกม...$tempPart"
+                fpsView.text = when {
+                    sourceTag == "BYPASS" && r > 0 -> "NX3 แท้ $r FPS (ลื่นแล้ว)$tempPart"
+                    r > 0 -> "NX3 FG ${multiplier}×  $r → $g FPS$tempPart"
+                    else -> "NX3 FG ${multiplier}×  รอภาพเกม...$tempPart"
                 }
             } else {
                 val r = realFps?.toInt()
@@ -167,7 +176,7 @@ class FloatingFpsHud(
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = (16 * dp).toInt()
-            y = (42 * dp).toInt()
+            y = (78 * dp).toInt()
         }
 
         // Smooth drag-to-reposition pill so it never blocks game controls

@@ -81,7 +81,18 @@ class MainActivity : FragmentActivity() {
         viewModel.startTelemetryLoop()
     }
 
+    override fun onResume() {
+        super.onResume()
+        isInForeground = true
+    }
+
+    override fun onPause() {
+        isInForeground = false
+        super.onPause()
+    }
+
     override fun onStop() {
+        isInForeground = false
         viewModel.stopTelemetryLoop()
         super.onStop()
     }
@@ -138,6 +149,10 @@ class MainActivity : FragmentActivity() {
     }
 
     companion object {
+        @Volatile
+        var isInForeground: Boolean = false
+            private set
+
         private const val KEY_ACTIVE_TAB = "active_tab"
         private const val TAG_DASHBOARD = "tab_dashboard"
         private const val TAG_GAME_OC = "tab_game_oc"

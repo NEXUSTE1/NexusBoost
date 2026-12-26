@@ -340,5 +340,11 @@ class NexusEngineUnitTest {
         assertEquals(1280, h2)
         assertTrue(w2 in 570..580)
         assertEquals(0, w2 % 2)
+
+        // True P95 must NOT trigger false "ตกหนัก" on 1 single stale spike out of 40 smooth frames!
+        val frames = LongArray(40) { if (it == 0) 65_000L else 18_500L }
+        val p95 = com.nexus.androidoptimizer.framegen.NexusFrameGenRenderer.computeTrueP95Us(frames, 16_667L)
+        assertEquals(18_500L, p95)
+        assertTrue(AppUpdater.compareVersions("3.1.1", "3.1.0") > 0)
     }
 }
